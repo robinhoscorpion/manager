@@ -60,6 +60,10 @@ const updateReversal = (r, field, value) => {
                             <p class="text-xs text-slate-500 uppercase tracking-wider">{{ amendment.proposal?.client?.nome }} · versão {{ amendment.from_version }} → {{ amendment.to_version }} · {{ formatDate(amendment.created_at) }} por {{ amendment.user?.name || '-' }}</p>
                         </div>
                     </div>
+                    <a :href="route('after-sales.contract-amendments.pdf', amendment.id)" target="_blank"
+                        class="px-4 py-2 rounded-xl bg-[#5A6B46] hover:bg-[#4a5939] text-white text-xs font-bold uppercase tracking-wider shadow-sm">
+                        🖨 Imprimir aditivo
+                    </a>
                     <div class="text-xs text-slate-600 dark:text-slate-400 max-w-md">
                         <b>Motivo:</b> {{ amendment.reason }}<span v-if="amendment.details"> — {{ amendment.details }}</span>
                     </div>

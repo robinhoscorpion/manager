@@ -312,6 +312,7 @@ Route::middleware('auth')->group(function () {
         Route::post('/alteracao-contrato/simular/{proposal}', [\App\Http\Controllers\AfterSales\ContractAmendmentController::class, 'preview'])->name('contract-amendments.preview')->middleware('permission:pos_venda.alteracao_contrato.gerenciar');
         Route::post('/alteracao-contrato', [\App\Http\Controllers\AfterSales\ContractAmendmentController::class, 'store'])->name('contract-amendments.store')->middleware('permission:pos_venda.alteracao_contrato.gerenciar');
         Route::get('/alteracao-contrato/{amendment}', [\App\Http\Controllers\AfterSales\ContractAmendmentController::class, 'show'])->name('contract-amendments.show')->middleware('permission:pos_venda.alteracao_contrato.acessar');
+        Route::get('/alteracao-contrato/{amendment}/aditivo', [\App\Http\Controllers\AfterSales\ContractAmendmentController::class, 'pdf'])->name('contract-amendments.pdf')->middleware('permission:pos_venda.alteracao_contrato.acessar');
         Route::patch('/alteracao-contrato/estornos/{reversal}', [\App\Http\Controllers\AfterSales\ContractAmendmentController::class, 'updateReversal'])->name('contract-amendments.reversals.update')->middleware('permission:pos_venda.alteracao_contrato.gerenciar');
     });
 

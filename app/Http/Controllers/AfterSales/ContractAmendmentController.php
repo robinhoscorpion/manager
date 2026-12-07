@@ -159,6 +159,28 @@ class ContractAmendmentController extends Controller
         ]);
     }
 
+    /** Aditivo Contratual de Renegociação em PDF (para imprimir/enviar ao cliente). */
+    public function pdf(ContractAmendment $amendment)
+    {
+        $amendment->load(['proposal.client', 'proposal.salesService', 'fromProduct', 'toProduct', 'payments']);
+        $proposal = $amendment->proposal;
+
+        $pdf = \Barryvdh\DomPDF\Facade\Pdf::loadView('pdf.contract-amendment', [
+            'amendment' => $amendment,
+            'proposal' => $proposal,
+            'client' => $proposal?->client,
+            'service' => $proposal?->salesService,
+            'snapshot' => $amendment->snapshot ?? [],
+            'payments' => $amendment->payments
+                ->where('category', '!=', \App\Services\Contracts\ContractAmendmentService::CREDIT_CATEGORY)
+                ->sortBy(fn ($p) => array_search($p->category, ['entrada', 'saldo', 'taxa_contrato', 'taxa_manutencao']))
+                ->values(),
+            'company' => 'ITACARÉ VACATION CLUB',
+        ])->setPaper('a4');
+
+        return $pdf->stream("aditivo-{$proposal?->contract_number}-v{$amendment->to_version}.pdf");
+    }
+
     /** Atualiza o responsável / situação de um estorno de comissão. */
     public function updateReversal(Request $request, CommissionReversal $reversal)
     {
