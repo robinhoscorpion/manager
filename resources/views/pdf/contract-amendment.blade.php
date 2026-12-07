@@ -6,7 +6,26 @@
     };
     $points = fn ($v) => $v ? number_format((int) $v, 0, ',', '.') : '-';
     $categoryLabels = ['entrada' => 'Entrada', 'saldo' => 'Saldo', 'taxa_contrato' => 'Custo de Contrato', 'taxa_manutencao' => 'Taxa de Manutenção'];
-    $paymentLine = fn ($p) => sprintf('%dx de %s no %s (Início: %s)', $p->installments ?? $p['installments'], $money($p->installment_value ?? $p['installment_value']), $p->payment_method ?? $p['payment_method'], $date($p->start_date ?? $p['start_date']));
+    // Só o tipo genérico (PIX, Boleto Bancário...), sem o destino do dinheiro (ex.: "PIX VENTUS", "Boleto (Manutenção)")
+    $methodTypes = \App\Models\PaymentMethod::pluck('type', 'name')->all();
+    $methodLabel = function ($name) use ($methodTypes) {
+        $n = mb_strtolower((string) $name, 'UTF-8');
+        $byName = [
+            'cartão de cr' => 'Cartão de Crédito', 'cartao de cr' => 'Cartão de Crédito',
+            'cartão de d' => 'Cartão de Débito', 'cartao de d' => 'Cartão de Débito',
+            'boleto' => 'Boleto Bancário', 'pix' => 'PIX', 'transfer' => 'Transferência Bancária',
+            'ted' => 'Transferência Bancária', 'dinheiro' => 'Dinheiro', 'espécie' => 'Dinheiro',
+        ];
+        foreach ($byName as $needle => $label) {
+            if (str_contains($n, $needle)) return $label;
+        }
+        $byType = ['credit_card' => 'Cartão de Crédito', 'debit_card' => 'Cartão de Débito', 'pix' => 'PIX',
+            'boleto' => 'Boleto Bancário', 'cash' => 'Dinheiro', 'bank_transfer' => 'Transferência Bancária'];
+        if (isset($methodTypes[$name], $byType[$methodTypes[$name]])) return $byType[$methodTypes[$name]];
+
+        return trim(preg_replace('/\s*\(.*?\)\s*/', ' ', (string) $name));
+    };
+    $paymentLine = fn ($p) => sprintf('%dx de %s no %s (Início: %s)', $p->installments, $money($p->installment_value), $methodLabel($p->payment_method), $date($p->start_date));
     $oldProduct = $snapshot['product'] ?? [];
     $duration = fn ($v) => blank($v) ? '-' : (is_numeric($v) ? str_pad((int) $v, 2, '0', STR_PAD_LEFT) . ' anos' : $v);
 @endphp
