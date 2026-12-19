@@ -13,8 +13,8 @@
         <!-- Topo com Logomarca em Fundo Branco e Faixa Superior Verde (#5A6B46) -->
         <div style="background: #ffffff; padding: 22px 20px 18px 20px; text-align: center; border-bottom: 1px solid rgba(90, 107, 70, 0.12); border-top: 4px solid #5A6B46;">
             <a href="{{ $portalUrl }}" target="_blank" style="text-decoration: none; display: inline-block;">
-                @if(file_exists(public_path('images/custom-logo-small.png')))
-                    <img src="{{ $message->embed(public_path('images/custom-logo-small.png')) }}" alt="Itacaré Vacation Club" style="max-height: 75px; width: auto; max-width: 100%; display: block; margin: 0 auto; border: 0;">
+                @if(file_exists(public_path('images/logo-ficha.png')))
+                    <img src="{{ $message->embed(public_path('images/logo-ficha.png')) }}" alt="Itacaré Vacation Club" style="max-height: 75px; width: auto; max-width: 100%; display: block; margin: 0 auto; border: 0;">
                 @elseif(file_exists(public_path('images/custom-logo.png')))
                     <img src="{{ $message->embed(public_path('images/custom-logo.png')) }}" alt="Itacaré Vacation Club" style="max-height: 75px; width: auto; max-width: 100%; display: block; margin: 0 auto; border: 0;">
                 @elseif(file_exists(public_path('images/logo-itacare.png')))

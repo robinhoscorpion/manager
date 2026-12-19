@@ -278,7 +278,7 @@ const insertTag = (field, tag) => {
 
                                 <!-- Topo do E-mail: Logomarca em Fundo Branco com Faixa Superior Verde -->
                                 <div class="bg-white py-5 px-4 text-center border-b border-slate-100 border-t-4 border-brand-green">
-                                    <img src="/images/custom-logo-small.png" alt="Itacaré Vacation Club" class="h-12 w-auto mx-auto border-0" />
+                                    <img src="/images/logo-ficha.png" alt="Itacaré Vacation Club" class="h-12 w-auto mx-auto border-0" />
                                 </div>
 
                                 <!-- Corpo do E-mail -->
