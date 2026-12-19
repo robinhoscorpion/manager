@@ -350,6 +350,63 @@ class SalesServiceController extends Controller
         }
     }
 
+    /**
+     * Completa os dados do cliente direto da tela de proposta: grava só os campos enviados
+     * (o que estava faltando), sem exigir a ficha inteira.
+     */
+    public function updateClientData(Request $request, SalesService $service)
+    {
+        $catalog = \App\Support\ServiceFormFields::catalog();
+        $clientMap = ['nome' => 'nome', 'cpf' => 'cpf', 'rg' => 'rg', 'nacionalidade' => 'nacionalidade',
+            'dataNascimento' => 'data_nascimento', 'idade' => 'idade', 'profissao' => 'profissao',
+            'estadoCivil' => 'estado_civil', 'celular1' => 'celular1', 'celular2' => 'celular2', 'email' => 'email'];
+        $addressMap = ['cep' => 'cep', 'rua' => 'rua', 'numero' => 'numero', 'bairro' => 'bairro', 'cidade' => 'cidade',
+            'estado' => 'estado', 'complemento' => 'complemento', 'pontoReferencia' => 'ponto_referencia'];
+        $serviceMap = ['nomeConjuge' => 'nome_conjuge', 'cpfConjuge' => 'cpf_conjuge', 'rgConjuge' => 'rg_conjuge',
+            'nacionalidadeConjuge' => 'nacionalidade_conjuge', 'dataNascimentoConjuge' => 'data_nascimento_conjuge',
+            'idadeConjuge' => 'idade_conjuge', 'profissaoConjuge' => 'profissao_conjuge',
+            'estadoCivilConjuge' => 'estado_civil_conjuge', 'tempoJuntos' => 'tempo_juntos',
+            'quantidadeFilhos' => 'quantidade_filhos', 'rendaFamiliar' => 'renda_familiar', 'viagensPorAno' => 'viagens_por_ano'];
+
+        $rules = [];
+        foreach (array_keys($clientMap + $addressMap + $serviceMap) as $key) {
+            $rule = $catalog[$key]['rule'] ?? 'string|max:255';
+            $rules[$key] = ($key === 'nome' ? 'sometimes|required|' : 'sometimes|nullable|') . $rule;
+        }
+        $data = $request->validate($rules, ['required' => 'O campo :attribute é obrigatório.', 'email' => 'Informe um e-mail válido.', 'date' => 'Data inválida em :attribute.', 'integer' => 'O campo :attribute deve ser um número inteiro.', 'min' => 'Valor inválido em :attribute.', 'max' => 'Valor muito grande em :attribute.'], \App\Support\ServiceFormFields::attributes() + ['nomeConjuge' => 'Nome do 2º titular']);
+
+        foreach (['profissao', 'profissaoConjuge'] as $key) {
+            if (array_key_exists($key, $data)) {
+                $data[$key] = \App\Models\Profession::register($data[$key]);
+            }
+        }
+        $pick = function (array $map) use ($data) {
+            $out = [];
+            foreach ($map as $in => $col) {
+                if (array_key_exists($in, $data)) {
+                    $value = $data[$in];
+                    $out[$col] = ($value === '' ? null : $value);
+                }
+            }
+            return $out;
+        };
+
+        DB::transaction(function () use ($service, $pick, $clientMap, $addressMap, $serviceMap) {
+            $client = $service->client;
+            if ($fields = $pick($clientMap)) {
+                $client->update($fields);
+            }
+            if ($fields = $pick($addressMap)) {
+                $client->address ? $client->address->update($fields) : $client->address()->create($fields);
+            }
+            if ($fields = $pick($serviceMap)) {
+                $service->update($fields);
+            }
+        });
+
+        return redirect()->back()->with('success', 'Dados do cliente atualizados.');
+    }
+
     public function quickUpdate(Request $request, SalesService $service)
     {
         if ($request->has('qualification') && !auth()->user()->hasPermission('atendimentos.alterar_qualificacao')) {

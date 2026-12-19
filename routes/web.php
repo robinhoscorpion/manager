@@ -57,6 +57,7 @@ Route::middleware('auth')->group(function () {
     Route::get('/atendimentos', [SalesServiceController::class, 'index'])->name('sales.atendimentos')->middleware('permission:atendimentos.acessar');
     Route::post('/atendimentos', [SalesServiceController::class, 'store'])->name('sales.atendimentos.store')->middleware('permission:atendimentos.criar');
     Route::put('/atendimentos/{service}', [SalesServiceController::class, 'update'])->name('sales.atendimentos.update')->middleware('permission:atendimentos.editar');
+    Route::patch('/atendimentos/{service}/dados-cliente', [SalesServiceController::class, 'updateClientData'])->name('sales.atendimentos.client-data')->middleware('permission:atendimentos.editar');
     Route::patch('/atendimentos/{service}/quick-update', [SalesServiceController::class, 'quickUpdate'])->name('sales.atendimentos.quick-update')->middleware('permission:atendimentos.editar');
     Route::delete('/atendimentos/{service}', [SalesServiceController::class, 'destroy'])->name('sales.atendimentos.destroy')->middleware('permission:atendimentos.deletar');
     Route::get('/atendimentos/{service}', [SalesServiceController::class, 'show'])->name('sales.atendimentos.show')->middleware('permission:atendimentos.acessar');

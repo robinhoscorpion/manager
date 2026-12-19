@@ -3,6 +3,7 @@ import { ref, watch, onMounted, computed } from 'vue';
 import { useForm, usePage } from '@inertiajs/vue3';
 import Modal from '@/Components/Modal.vue';
 import SearchableSelect from '@/Components/SearchableSelect.vue';
+import ServiceDataPanel from '@/Components/Sales/ServiceDataPanel.vue';
 
 const props = defineProps({
     show: Boolean,
@@ -613,6 +614,9 @@ const close = () => {
                     </div>
                 </div>
 
+                <!-- Dados do atendimento: completar o que falta antes de montar a proposta -->
+                <ServiceDataPanel v-if="!isViewMode && service" :service="service" />
+
                 <!-- Alerta de CPF Ausente -->
                 <div v-if="!hasCpf && !isViewMode" class="bg-red-500/10 border border-red-500/20 rounded-2xl p-4 flex items-center gap-4 animate-pulse">
                     <div class="w-10 h-10 rounded-full bg-red-500/20 flex items-center justify-center shrink-0">
@@ -622,7 +626,7 @@ const close = () => {
                     </div>
                     <div>
                         <h4 class="text-[10px] font-black text-red-500 uppercase tracking-widest">Documento Necessário</h4>
-                        <p class="text-[11px] text-red-600/70 dark:text-red-400/60 font-medium leading-tight">O cadastro deste cliente não possui **CPF ou Documento**. É obrigatório preenchê-lo no cadastro do atendimento antes de gerar a proposta.</p>
+                        <p class="text-[11px] text-red-600/70 dark:text-red-400/60 font-medium leading-tight">O cadastro deste cliente não possui CPF ou documento. Preencha no bloco "Dados do atendimento" acima antes de gerar a proposta.</p>
                     </div>
                 </div>
 
