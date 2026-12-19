@@ -88,8 +88,8 @@ class ReceivableController extends Controller
         ]);
     }
 
-    /** Limite de linhas do PDF (o dompdf fica lento com milhares de linhas). Excel não tem limite. */
-    private const PDF_MAX_ROWS = 1500;
+    /** Limite de linhas do PDF (o dompdf usa ~0,25 MB por linha). Excel não tem limite. */
+    private const PDF_MAX_ROWS = 1000;
 
     /**
      * Relatório de recebíveis com exatamente os filtros da tela.
@@ -108,25 +108,13 @@ class ReceivableController extends Controller
         $stamp = now()->format('Y-m-d-His');
 
         if ($request->query('format') === 'pdf') {
-            $rows = [];
-            foreach ((clone $query)->limit(self::PDF_MAX_ROWS)->get() as $bill) {
-                $rows[] = $this->reportRow($bill, $categories, $money);
+            try {
+                return $this->buildPdf($query, $summary, $filtersText, $categories, $money, $stamp);
+            } catch (\Throwable $e) {
+                \Illuminate\Support\Facades\Log::error('Erro ao gerar PDF de recebíveis', ['exception' => $e]);
+
+                return back()->with('error', 'Não foi possível gerar o PDF: ' . $e->getMessage() . '. Tente a exportação em Excel ou reduza o período.');
             }
-
-            $logoPath = public_path('images/logo-relatorio.jpg'); // JPEG: não exige a extensão GD do PHP
-            $logo = is_file($logoPath) ? 'data:image/jpeg;base64,' . base64_encode(file_get_contents($logoPath)) : null;
-
-            $pdf = \Barryvdh\DomPDF\Facade\Pdf::loadView('pdf.receivables', [
-                'rows' => $rows,
-                'summary' => $summary,
-                'filtersText' => $filtersText,
-                'generatedAt' => now()->format('d/m/Y H:i'),
-                'truncated' => $summary['count'] > count($rows),
-                'logo' => $logo,
-                'money' => $money,
-            ])->setPaper('a4', 'landscape');
-
-            return $pdf->download("relatorio-recebiveis-{$stamp}.pdf");
         }
 
         return response($this->buildXlsx($query, $summary, $filtersText, $categories, $money), 200, [
@@ -134,6 +122,60 @@ class ReceivableController extends Controller
             'Content-Disposition' => "attachment; filename=\"relatorio-recebiveis-{$stamp}.xlsx\"",
             'Cache-Control' => 'max-age=0, no-cache, no-store',
         ]);
+    }
+
+    /** PDF do relatório, limitado ao que cabe na memória do servidor. */
+    private function buildPdf($query, array $summary, string $filtersText, array $categories, callable $money, string $stamp)
+    {
+        // O dompdf mantém o documento inteiro na memória: pede mais memória/tempo se o servidor permitir
+        if ($this->bytes(ini_get('memory_limit')) !== -1 && $this->bytes(ini_get('memory_limit')) < 512 * 1048576) {
+            @ini_set('memory_limit', '512M');
+        }
+        @set_time_limit(300);
+
+        $limit = $this->bytes(ini_get('memory_limit'));
+        $fit = $limit === -1 ? self::PDF_MAX_ROWS : (int) floor(($limit - memory_get_usage(true) - 48 * 1048576) / (300 * 1024));
+        $maxRows = max(50, min(self::PDF_MAX_ROWS, $fit));
+
+        $rows = [];
+        foreach ((clone $query)->limit($maxRows)->get() as $bill) {
+            $rows[] = $this->reportRow($bill, $categories, $money);
+        }
+
+        $logo = null;
+        $logoPath = public_path('images/logo-relatorio.jpg'); // JPEG: não exige a extensão GD do PHP
+        if (is_file($logoPath) && is_readable($logoPath)) {
+            $logo = 'data:image/jpeg;base64,' . base64_encode(file_get_contents($logoPath));
+        }
+
+        $pdf = \Barryvdh\DomPDF\Facade\Pdf::loadView('pdf.receivables', [
+            'rows' => $rows,
+            'summary' => $summary,
+            'filtersText' => $filtersText,
+            'generatedAt' => now()->format('d/m/Y H:i'),
+            'truncated' => $summary['count'] > count($rows),
+            'logo' => $logo,
+            'money' => $money,
+        ])->setPaper('a4', 'landscape');
+
+        return $pdf->download("relatorio-recebiveis-{$stamp}.pdf");
+    }
+
+    /** Converte valores do php.ini ("128M", "1G", "-1") em bytes. */
+    private function bytes($value): int
+    {
+        $value = trim((string) $value);
+        if ($value === '' || $value === '-1') {
+            return -1;
+        }
+        $n = (int) $value;
+
+        return match (strtolower(substr($value, -1))) {
+            'g' => $n * 1073741824,
+            'm' => $n * 1048576,
+            'k' => $n * 1024,
+            default => $n,
+        };
     }
 
     /** Planilha Excel formatada: cabeçalho, resumo, tabela com filtro, zebrado, moeda/data reais e totais. */

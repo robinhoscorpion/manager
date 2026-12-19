@@ -20,7 +20,10 @@
         table.list { width: 100%; border-collapse: collapse; }
         table.list th { background: #5A6B46; color: #fff; font-size: 7px; text-transform: uppercase; letter-spacing: .4px; padding: 4px 5px; text-align: left; }
         table.list td { border-bottom: 1px solid #e5e7eb; padding: 3px 5px; vertical-align: top; }
-        table.list tr:nth-child(even) td { background: #fafafa; }
+        table.list { table-layout: fixed; }
+        table.list tr.z td { background: #fafafa; }
+        .c1 { width: 19%; } .c2 { width: 7%; } .c3 { width: 9%; } .c4 { width: 5%; } .c5 { width: 7%; } .c6 { width: 11%; }
+        .c7 { width: 9%; } .c8 { width: 7%; } .c9 { width: 6%; } .c10 { width: 7%; } .c11 { width: 7%; } .c12 { width: 6%; }
         .right { text-align: right; white-space: nowrap; }
         .nowrap { white-space: nowrap; }
         .status { font-weight: bold; font-size: 7.5px; text-transform: uppercase; }
@@ -61,55 +64,49 @@
         </tr>
     </table>
 
-    <table class="list">
-        <thead>
-            <tr>
-                <th>Cliente</th>
-                <th>Contrato</th>
-                <th>Categoria</th>
-                <th>Parcela</th>
-                <th>Vencimento</th>
-                <th>Forma de pagamento</th>
-                <th>Recebedor</th>
-                <th class="right">Valor</th>
-                <th class="right">Juros/Mora</th>
-                <th class="right">Valor pago</th>
-                <th>Pagamento</th>
-                <th>Status</th>
-            </tr>
-        </thead>
-        <tbody>
-            @forelse($rows as $r)
+    {{-- Tabela em blocos: o dompdf usa muito menos memória com várias tabelas pequenas do que com uma tabela gigante --}}
+    @php($chunks = array_chunk($rows, 60))
+    @forelse($chunks as $ci => $chunk)
+        <table class="list">
+            <thead>
                 <tr>
-                    <td>{{ $r['cliente'] }}@if($r['cpf'])<br><span class="muted">{{ $r['cpf'] }}</span>@endif</td>
-                    <td class="nowrap">{{ $r['contrato'] }}</td>
-                    <td>{{ $r['categoria'] }}</td>
-                    <td class="nowrap">{{ $r['parcela'] }}</td>
-                    <td class="nowrap">{{ $r['vencimento'] }}</td>
-                    <td>{{ $r['forma'] }}</td>
-                    <td>{{ $r['recebedor'] }}</td>
-                    <td class="right">{{ $r['valor'] }}</td>
-                    <td class="right">{{ $r['juros'] }}</td>
-                    <td class="right">{{ $r['pago'] }}</td>
-                    <td class="nowrap">{{ $r['data_pagamento'] }}</td>
-                    <td><span class="status s-{{ $r['status_key'] }}">{{ $r['status'] }}</span></td>
+                    <th class="c1">Cliente</th><th class="c2">Contrato</th><th class="c3">Categoria</th><th class="c4">Parcela</th><th class="c5">Vencimento</th><th class="c6">Forma de pagamento</th>
+                    <th class="c7">Recebedor</th><th class="right c8">Valor</th><th class="right c9">Juros/Mora</th><th class="right c10">Valor pago</th><th class="c11">Pagamento</th><th class="c12">Status</th>
                 </tr>
-            @empty
-                <tr><td colspan="12" style="text-align:center; padding: 14px;" class="muted">Nenhuma parcela encontrada para os filtros.</td></tr>
-            @endforelse
-        </tbody>
-        @if(count($rows))
-            <tfoot>
-                <tr>
-                    <td colspan="7">Total ({{ $summary['count'] }} parcelas)</td>
-                    <td class="right">{{ $money($summary['total_amount']) }}</td>
-                    <td class="right">{{ $money($summary['interest']) }}</td>
-                    <td class="right">{{ $money($summary['received']) }}</td>
-                    <td colspan="2"></td>
-                </tr>
-            </tfoot>
-        @endif
-    </table>
+            </thead>
+            <tbody>
+                @foreach($chunk as $i => $r)
+                    <tr class="{{ $i % 2 ? 'z' : '' }}">
+                        <td class="c1">{{ $r['cliente'] }}@if($r['cpf']) · {{ $r['cpf'] }}@endif</td>
+                        <td class="c2">{{ $r['contrato'] }}</td>
+                        <td class="c3">{{ $r['categoria'] }}</td>
+                        <td class="c4">{{ $r['parcela'] }}</td>
+                        <td class="c5">{{ $r['vencimento'] }}</td>
+                        <td class="c6">{{ $r['forma'] }}</td>
+                        <td class="c7">{{ $r['recebedor'] }}</td>
+                        <td class="right c8">{{ $r['valor'] }}</td>
+                        <td class="right c9">{{ $r['juros'] }}</td>
+                        <td class="right c10">{{ $r['pago'] }}</td>
+                        <td class="c11">{{ $r['data_pagamento'] }}</td>
+                        <td class="c12 status s-{{ $r['status_key'] }}">{{ $r['status'] }}</td>
+                    </tr>
+                @endforeach
+            </tbody>
+            @if($loop->last)
+                <tfoot>
+                    <tr>
+                        <td colspan="7">Total ({{ $summary['count'] }} parcelas)</td>
+                        <td class="right">{{ $money($summary['total_amount']) }}</td>
+                        <td class="right">{{ $money($summary['interest']) }}</td>
+                        <td class="right">{{ $money($summary['received']) }}</td>
+                        <td colspan="2"></td>
+                    </tr>
+                </tfoot>
+            @endif
+        </table>
+    @empty
+        <table class="list"><tr><td style="text-align:center; padding: 14px;" class="muted">Nenhuma parcela encontrada para os filtros.</td></tr></table>
+    @endforelse
 
     @if($truncated)
         <div class="notice">
