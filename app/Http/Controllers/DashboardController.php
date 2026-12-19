@@ -60,7 +60,8 @@ class DashboardController extends Controller
         $totalServicesCount = $monthlyServices->count();
 
         // Aproveitamento = contratos aprovados do mês (sem os de atendimento NT) ÷ atendimentos
-        $monthlyProposals->loadMissing('salesService:id,qualification');
+        // Carrega o atendimento completo (o ranking abaixo usa opc_id/liner_id/closer_id e os usuários)
+        $monthlyProposals->loadMissing(['salesService.opcUser', 'salesService.linerUser', 'salesService.closerUser']);
         $conversionContractsCount = $monthlyProposals
             ->filter(fn ($p) => Qualification::countsInMetrics($p->salesService?->qualification, $excludedCodes))
             ->count();
