@@ -17,6 +17,7 @@ class AdminMaintenanceController extends Controller
             'products' => Product::with('productType')->get(),
             'proposals' => \App\Models\Proposal::with('client')->where('status', 'approved')->get(),
             'adjustments' => \App\Models\MaintenanceAdjustment::orderBy('created_at', 'desc')->get(),
+            'paymentMethods' => \App\Models\PaymentMethod::orderBy('name')->pluck('name'),
         ]);
     }
 
@@ -32,6 +33,9 @@ class AdminMaintenanceController extends Controller
             'maintenance_fee_start_rule' => 'required|string|in:semester_based,contract_anniversary,fixed_delay',
             'maintenance_fee_day' => 'required|integer|min:1|max:31',
             'maintenance_fee_delay_years' => 'required|integer|min:0|max:3',
+            'maintenance_fee_first_half_month' => 'nullable|integer|min:1|max:12',
+            'maintenance_fee_second_half_month' => 'nullable|integer|min:1|max:12',
+            'maintenance_fee_payment_method' => 'nullable|string|max:255',
             'is_maintenance_exempt' => 'boolean',
         ]);
 

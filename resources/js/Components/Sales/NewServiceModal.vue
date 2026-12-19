@@ -47,6 +47,18 @@ const relationships = [
 const errors = computed(() => usePage().props.errors);
 
 const isEdit = computed(() => !!props.initialData);
+
+// Campos exibidos/obrigatórios (Configurações → Ficha de Atendimento).
+// No cadastro novo vale a configuração; na edição, campo oculto aparece se já tiver valor.
+const fieldConfig = computed(() => props.formSettings?.fields || {});
+const hasValue = (v) => Array.isArray(v) ? v.length > 0 : !(v === null || v === undefined || v === '' || v === false || v === 0);
+const showField = (key) => {
+    const cfg = fieldConfig.value[key];
+    if (!cfg || cfg.visible) return true;
+    return isEdit.value && hasValue(form.value[key]);
+};
+const req = (key) => !!fieldConfig.value[key]?.required;
+const showAny = (...keys) => keys.some((k) => showField(k));
 const isReadOnly = ref(true);
 const showProposalModal = ref(false);
 const processing = ref(false);
@@ -81,7 +93,7 @@ const form = ref({
     email: '',
     
     // Acompanhante
-    temConjuge: false,
+    temConjuge: true,
     tipoRelacionamento: '',
     nomeConjuge: '',
     cpfConjuge: '',
@@ -176,7 +188,7 @@ watch(() => props.initialData, (newVal) => {
             time: new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) + 'h',
             clients: '', local: '', opc_id: null, qualification: 'Q', status: 'table',
             isEstrangeiro: false, nome: '', cpf: '', rg: '', nacionalidade: 'Brasileira', dataNascimento: '', idade: '', profissao: '', estadoCivil: '', celular1: '', celular2: '', email: '',
-            temConjuge: false, tipoRelacionamento: '', nomeConjuge: '', cpfConjuge: '', rgConjuge: '', nacionalidadeConjuge: 'Brasileira', dataNascimentoConjuge: '', idadeConjuge: '', profissaoConjuge: '', estadoCivilConjuge: '',
+            temConjuge: (props.formSettings?.fields?.temConjuge?.visible ?? true) !== false, tipoRelacionamento: '', nomeConjuge: '', cpfConjuge: '', rgConjuge: '', nacionalidadeConjuge: 'Brasileira', dataNascimentoConjuge: '', idadeConjuge: '', profissaoConjuge: '', estadoCivilConjuge: '',
             quantidadeFilhos: 0, tempoJuntos: '', rendaFamiliar: '',
             cep: '', rua: '', bairro: '', numero: '', cidade: '', estado: '', pais: 'Brasil', complemento: '', pontoReferencia: '', cortesia: [], viagensPorAno: '', observacoes: ''
         });
@@ -447,6 +459,12 @@ watch(() => form.value.cortesia, (newVal, oldVal) => {
 
             <!-- Content (Scrollable) -->
             <div class="flex-1 overflow-y-auto p-5 sm:px-8 sm:py-6 space-y-8 custom-scrollbar">
+                <div v-if="!isReadOnly && Object.keys(errors || {}).length" class="p-3 rounded-xl border border-red-500/30 bg-red-500/5 text-red-600 dark:text-red-400 text-[11px] font-semibold">
+                    <div class="uppercase tracking-widest text-[10px] font-black mb-1">Verifique os campos:</div>
+                    <ul class="list-disc pl-4 space-y-0.5">
+                        <li v-for="(msg, key) in errors" :key="key">{{ msg }}</li>
+                    </ul>
+                </div>
                 
                 <!-- Bloco 1: Identificação & Documentos -->
                 <section class="space-y-4">
@@ -463,72 +481,73 @@ watch(() => form.value.cortesia, (newVal, oldVal) => {
                     </div>
 
                     <div class="grid grid-cols-12 gap-x-4 gap-y-2">
-                        <div class="col-span-12 sm:col-span-6 flex flex-col">
-                            <label class="block text-[10px] font-bold text-slate-500 uppercase tracking-widest px-1">Nome Completo <span class="text-red-500">*</span></label>
+                        <div v-if="showField('nome')" class="col-span-12 sm:col-span-6 flex flex-col">
+                            <label class="block text-[10px] font-bold text-slate-500 uppercase tracking-widest px-1">Nome Completo <span v-if="req('nome')" class="text-red-500">*</span></label>
                             <input v-model="form.nome" type="text" placeholder="NOME DO TITULAR" :disabled="isReadOnly" class="w-full bg-slate-50 dark:bg-slate-800/50 border rounded-xl px-4 py-2.5 text-sm text-slate-900 dark:text-white focus:outline-none focus:border-brand-green/40 focus:ring-1 focus:ring-brand-green/40 transition-all shadow-sm uppercase" :class="errors.nome ? 'border-red-500/50 dark:border-red-500/50' : 'border-slate-200 dark:border-slate-700'">
                             <p class="h-[14px] text-[10px] text-red-500 font-bold uppercase mt-1 px-1 transition-all" v-if="errors.nome">{{ errors.nome }}</p>
                             <div class="h-[14px]" v-else></div>
                         </div>
-                        <div class="col-span-12 sm:col-span-3 flex flex-col">
-                            <label class="block text-[10px] font-bold text-slate-500 uppercase tracking-widest px-1">{{ form.isEstrangeiro ? 'Documento / Passaporte' : 'CPF (Opcional)' }}</label>
+                        <div v-if="showField('cpf')" class="col-span-12 sm:col-span-3 flex flex-col">
+                            <label class="block text-[10px] font-bold text-slate-500 uppercase tracking-widest px-1">{{ form.isEstrangeiro ? 'Documento / Passaporte' : 'CPF' }} <span v-if="req('cpf')" class="text-red-500">*</span></label>
                             <input :value="form.cpf" @input="onInputMask($event, 'cpf', 'cpf')" type="text" :placeholder="form.isEstrangeiro ? 'DOCUMENTO' : '000.000.000-00'" :disabled="isReadOnly" class="w-full bg-slate-50 dark:bg-slate-800/50 border rounded-xl px-4 py-2.5 text-sm text-slate-900 dark:text-white focus:outline-none focus:border-brand-green/40 focus:ring-1 focus:ring-brand-green/40 transition-all shadow-sm uppercase" :class="errors.cpf ? 'border-red-500/50 dark:border-red-500/50' : 'border-slate-200 dark:border-slate-700'">
                             <p class="h-[14px] text-[10px] text-red-500 font-bold uppercase mt-1 px-1 transition-all" v-if="errors.cpf">{{ errors.cpf }}</p>
                             <div class="h-[14px]" v-else></div>
                         </div>
-                        <div class="col-span-12 sm:col-span-3 flex flex-col">
-                            <label class="block text-[10px] font-bold text-slate-500 uppercase tracking-widest px-1">RG (Opcional)</label>
+                        <div v-if="showField('rg')" class="col-span-12 sm:col-span-3 flex flex-col">
+                            <label class="block text-[10px] font-bold text-slate-500 uppercase tracking-widest px-1">RG <span v-if="req('rg')" class="text-red-500">*</span></label>
                             <input v-model="form.rg" type="text" placeholder="RG" :disabled="isReadOnly" class="w-full bg-slate-50 dark:bg-slate-800/50 border rounded-xl px-4 py-2.5 text-sm text-slate-900 dark:text-white focus:outline-none focus:border-brand-green/40 focus:ring-1 focus:ring-brand-green/40 transition-all shadow-sm uppercase" :class="errors.rg ? 'border-red-500/50 dark:border-red-500/50' : 'border-slate-200 dark:border-slate-700'">
                             <p class="h-[14px] text-[10px] text-red-500 font-bold uppercase mt-1 px-1 transition-all" v-if="errors.rg">{{ errors.rg }}</p>
                             <div class="h-[14px]" v-else></div>
                         </div>
-                        <div class="col-span-12 sm:col-span-4 flex flex-col">
-                            <SearchableSelect v-model="form.nacionalidade" :options="nationalities" label="Nacionalidade" placeholder="SELECIONE" :error="errors.nacionalidade" :disabled="isReadOnly"  required />
+                        <div v-if="showField('nacionalidade')" class="col-span-12 sm:col-span-4 flex flex-col">
+                            <SearchableSelect v-model="form.nacionalidade" :options="nationalities" label="Nacionalidade" placeholder="SELECIONE" :error="errors.nacionalidade" :disabled="isReadOnly" :required="req('nacionalidade')" />
                             <div class="h-[14px]" v-if="!errors.nacionalidade"></div>
                         </div>
-                        <div class="col-span-6 sm:col-span-4 flex flex-col">
-                            <label class="block text-[10px] font-bold text-slate-500 uppercase tracking-widest px-1">Nascimento <span class="text-red-500">*</span></label>
+                        <div v-if="showField('dataNascimento')" class="col-span-6 sm:col-span-4 flex flex-col">
+                            <label class="block text-[10px] font-bold text-slate-500 uppercase tracking-widest px-1">Nascimento <span v-if="req('dataNascimento')" class="text-red-500">*</span></label>
                             <input v-model="form.dataNascimento" @change="calculateAge(form.dataNascimento, 'idade')" type="date" :disabled="isReadOnly" class="w-full bg-slate-50 dark:bg-slate-800/50 border rounded-xl px-4 py-2.5 text-sm text-slate-900 dark:text-white focus:outline-none focus:border-brand-green/40 focus:ring-1 focus:ring-brand-green/40 transition-all shadow-sm" :class="errors.dataNascimento ? 'border-red-500/50 dark:border-red-500/50' : 'border-slate-200 dark:border-slate-700'">
                             <p class="h-[14px] text-[10px] text-red-500 font-bold uppercase mt-1 px-1 transition-all" v-if="errors.dataNascimento">{{ errors.dataNascimento }}</p>
                             <div class="h-[14px]" v-else></div>
                         </div>
-                        <div class="col-span-6 sm:col-span-4 flex flex-col">
-                            <label class="block text-[10px] font-bold text-slate-500 uppercase tracking-widest px-1">Idade</label>
-                            <input v-model="form.idade" type="number" readonly :disabled="isReadOnly" class="w-full h-[38px] bg-slate-100 dark:bg-white/[0.02] border border-slate-200 dark:border-white/5 rounded-xl px-4 text-brand-green font-bold text-[13px]">
-                            <div class="h-[14px]"></div>
+                        <div v-if="showField('idade')" class="col-span-6 sm:col-span-4 flex flex-col">
+                            <label class="block text-[10px] font-bold text-slate-500 uppercase tracking-widest px-1">Idade <span v-if="req('idade')" class="text-red-500">*</span></label>
+                            <input v-model="form.idade" type="number" min="0" max="130" placeholder="Digite a idade" :disabled="isReadOnly" class="w-full bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 rounded-xl px-4 py-2.5 text-sm text-brand-green font-bold focus:outline-none focus:border-brand-green/40 focus:ring-1 focus:ring-brand-green/40 transition-all shadow-sm" :class="errors.idade ? 'border-red-500/50 dark:border-red-500/50' : ''">
+                            <p class="h-[14px] text-[10px] text-red-500 font-bold uppercase mt-1 px-1" v-if="errors.idade">{{ errors.idade }}</p>
+                            <div class="h-[14px]" v-else></div>
                         </div>
                     </div>
                 </section>
 
                 <!-- Bloco 2: Contato & Profissional -->
-                <section class="space-y-4">
+                <section v-if="showAny('celular1', 'celular2', 'email', 'profissao', 'estadoCivil')" class="space-y-4">
                     <div class="flex items-center gap-3 border-b border-slate-200 dark:border-slate-800 pb-2">
                         <span class="w-1.5 h-6 bg-brand-green rounded-full"></span>
                         <h3 class="text-[10px] font-bold text-slate-500 uppercase tracking-widest">2. Contato & Profissional</h3>
                     </div>
                     <div class="grid grid-cols-12 gap-x-4 gap-y-2">
-                        <div class="col-span-12 sm:col-span-4 flex flex-col">
-                            <label class="block text-[10px] font-bold text-slate-500 uppercase tracking-widest px-1">Celular Principal <span class="text-red-500">*</span></label>
+                        <div v-if="showField('celular1')" class="col-span-12 sm:col-span-4 flex flex-col">
+                            <label class="block text-[10px] font-bold text-slate-500 uppercase tracking-widest px-1">Celular Principal <span v-if="req('celular1')" class="text-red-500">*</span></label>
                             <input :value="form.celular1" @input="onInputMask($event, 'celular1', 'phone')" type="text" placeholder="(00) 00000-0000" :disabled="isReadOnly" class="w-full bg-slate-50 dark:bg-slate-800/50 border rounded-xl px-4 py-2.5 text-sm text-slate-900 dark:text-white focus:outline-none focus:border-brand-green/40 focus:ring-1 focus:ring-brand-green/40 transition-all shadow-sm" :class="errors.celular1 ? 'border-red-500/50 dark:border-red-500/50' : 'border-slate-200 dark:border-slate-700'">
                             <p class="h-[14px] text-[10px] text-red-500 font-bold uppercase mt-1 px-1 transition-all" v-if="errors.celular1">{{ errors.celular1 }}</p>
                             <div class="h-[14px]" v-else></div>
                         </div>
-                        <div class="col-span-12 sm:col-span-4 flex flex-col">
-                            <label class="block text-[10px] font-bold text-slate-500 uppercase tracking-widest px-1">Celular 2 (Recado)</label>
+                        <div v-if="showField('celular2')" class="col-span-12 sm:col-span-4 flex flex-col">
+                            <label class="block text-[10px] font-bold text-slate-500 uppercase tracking-widest px-1">Celular 2 (Recado) <span v-if="req('celular2')" class="text-red-500">*</span></label>
                             <input :value="form.celular2" @input="onInputMask($event, 'celular2', 'phone')" type="text" placeholder="(00) 00000-0000" :disabled="isReadOnly" class="w-full bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 rounded-xl px-4 py-2.5 text-sm text-slate-900 dark:text-white focus:outline-none focus:border-brand-green/40 focus:ring-1 focus:ring-brand-green/40 transition-all shadow-sm">
                             <div class="h-[14px]"></div>
                         </div>
-                        <div class="col-span-12 sm:col-span-4 flex flex-col">
-                            <label class="block text-[10px] font-bold text-slate-500 uppercase tracking-widest px-1">E-mail <span class="text-red-500">*</span></label>
+                        <div v-if="showField('email')" class="col-span-12 sm:col-span-4 flex flex-col">
+                            <label class="block text-[10px] font-bold text-slate-500 uppercase tracking-widest px-1">E-mail <span v-if="req('email')" class="text-red-500">*</span></label>
                             <input v-model="form.email" type="email" placeholder="exemplo@email.com" :disabled="isReadOnly" class="w-full bg-slate-50 dark:bg-slate-800/50 border rounded-xl px-4 py-2.5 text-sm text-slate-900 dark:text-white focus:outline-none focus:border-brand-green/40 focus:ring-1 focus:ring-brand-green/40 transition-all shadow-sm" :class="errors.email ? 'border-red-500/50 dark:border-red-500/50' : 'border-slate-200 dark:border-slate-700'">
                             <p class="h-[14px] text-[10px] text-red-500 font-bold uppercase mt-1 px-1 transition-all" v-if="errors.email">{{ errors.email }}</p>
                             <div class="h-[14px]" v-else></div>
                         </div>
-                        <div class="col-span-12 sm:col-span-5 flex flex-col">
-                            <SearchableSelect v-model="form.profissao" :options="professions" allow-create create-label="Usar profissão" label="Profissão" placeholder="SELECIONE" :error="errors.profissao" :disabled="isReadOnly"  required />
+                        <div v-if="showField('profissao')" class="col-span-12 sm:col-span-5 flex flex-col">
+                            <SearchableSelect v-model="form.profissao" :options="professions" allow-create create-label="Usar profissão" label="Profissão" placeholder="SELECIONE" :error="errors.profissao" :disabled="isReadOnly" :required="req('profissao')" />
                             <div class="h-[14px]" v-if="!errors.profissao"></div>
                         </div>
-                        <div class="col-span-12 sm:col-span-4 flex flex-col">
-                            <SearchableSelect v-model="form.estadoCivil" :options="maritals" label="Estado Civil" placeholder="SELECIONE" :error="errors.estadoCivil" :disabled="isReadOnly"  required />
+                        <div v-if="showField('estadoCivil')" class="col-span-12 sm:col-span-4 flex flex-col">
+                            <SearchableSelect v-model="form.estadoCivil" :options="maritals" label="Estado Civil" placeholder="SELECIONE" :error="errors.estadoCivil" :disabled="isReadOnly" :required="req('estadoCivil')" />
                             <div class="h-[14px] px-1 text-[9px] font-medium text-slate-400 leading-[14px] truncate" v-if="!errors.estadoCivil">Estado civil legal do titular (vai para o contrato)</div>
                         </div>
                             <!-- tempoJuntos movido para baixo -->
@@ -536,8 +555,8 @@ watch(() => form.value.cortesia, (newVal, oldVal) => {
                 </section>
 
                 <!-- Bloco 3: Composição Familiar & Renda -->
-                <section class="bg-slate-50/50 dark:bg-slate-900/50 p-6 rounded-[20px] border border-slate-200 dark:border-slate-700 relative group/conjuge space-y-6 shadow-sm">
-                    <div class="absolute top-0 right-0 p-4">
+                <section v-if="showAny('temConjuge', 'quantidadeFilhos', 'rendaFamiliar') || form.temConjuge" class="bg-slate-50/50 dark:bg-slate-900/50 p-6 rounded-[20px] border border-slate-200 dark:border-slate-700 relative group/conjuge space-y-6 shadow-sm">
+                    <div v-if="showField('temConjuge')" class="absolute top-0 right-0 p-4">
                         <label class="relative inline-flex items-center cursor-pointer">
                             <input type="checkbox" v-model="form.temConjuge" :disabled="isReadOnly" class="sr-only peer">
                             <div class="w-11 h-6 bg-slate-200 dark:bg-white/5 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-slate-400 dark:after:bg-gray-500 after:border-slate-300 dark:after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:after:bg-pink-500 peer-checked:bg-pink-500/20 disabled:opacity-50"></div>
@@ -562,68 +581,68 @@ watch(() => form.value.cortesia, (newVal, oldVal) => {
                                 <input v-model="form.nomeConjuge" type="text" :disabled="isReadOnly" class="w-full bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 rounded-xl px-4 py-2.5 text-sm text-slate-900 dark:text-white focus:outline-none focus:border-brand-green/40 focus:ring-1 focus:ring-brand-green/40 transition-all shadow-sm uppercase">
                                 <div class="h-[14px]"></div>
                             </div>
-                            <div class="col-span-12 sm:col-span-3 flex flex-col">
-                                <label class="block text-[10px] font-bold text-slate-500 uppercase tracking-widest px-1">{{ form.isEstrangeiro ? 'Documento / Passaporte' : 'CPF (Opcional)' }}</label>
+                            <div v-if="showField('cpfConjuge')" class="col-span-12 sm:col-span-3 flex flex-col">
+                                <label class="block text-[10px] font-bold text-slate-500 uppercase tracking-widest px-1">{{ form.isEstrangeiro ? 'Documento / Passaporte' : 'CPF' }} <span v-if="req('cpfConjuge')" class="text-red-500">*</span></label>
                                 <input :value="form.cpfConjuge" @input="onInputMask($event, 'cpfConjuge', 'cpfConjuge')" type="text" :placeholder="form.isEstrangeiro ? 'DOCUMENTO' : '000.000.000-00'" :disabled="isReadOnly" class="w-full bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 rounded-xl px-4 py-2.5 text-sm text-slate-900 dark:text-white focus:outline-none focus:border-brand-green/40 focus:ring-1 focus:ring-brand-green/40 transition-all shadow-sm uppercase">
                                 <div class="h-[14px]"></div>
                             </div>
-                            <div class="col-span-12 sm:col-span-3 flex flex-col">
-                                <label class="block text-[10px] font-bold text-slate-500 uppercase tracking-widest px-1">RG (Opcional)</label>
+                            <div v-if="showField('rgConjuge')" class="col-span-12 sm:col-span-3 flex flex-col">
+                                <label class="block text-[10px] font-bold text-slate-500 uppercase tracking-widest px-1">RG <span v-if="req('rgConjuge')" class="text-red-500">*</span></label>
                                 <input v-model="form.rgConjuge" type="text" placeholder="RG" :disabled="isReadOnly" class="w-full bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 rounded-xl px-4 py-2.5 text-sm text-slate-900 dark:text-white focus:outline-none focus:border-brand-green/40 focus:ring-1 focus:ring-brand-green/40 transition-all shadow-sm uppercase">
                                 <div class="h-[14px]"></div>
                             </div>
-                            <div class="col-span-6 sm:col-span-3 flex flex-col">
-                                <label class="block text-[10px] font-bold text-slate-500 uppercase tracking-widest px-1">Nascimento <span class="text-red-500">*</span></label>
+                            <div v-if="showField('dataNascimentoConjuge')" class="col-span-6 sm:col-span-3 flex flex-col">
+                                <label class="block text-[10px] font-bold text-slate-500 uppercase tracking-widest px-1">Nascimento <span v-if="req('dataNascimentoConjuge')" class="text-red-500">*</span></label>
                                 <input v-model="form.dataNascimentoConjuge" @change="calculateAge(form.dataNascimentoConjuge, 'idadeConjuge')" type="date" :disabled="isReadOnly" class="w-full bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 rounded-xl px-4 py-2.5 text-sm text-slate-900 dark:text-white focus:outline-none focus:border-brand-green/40 focus:ring-1 focus:ring-brand-green/40 transition-all shadow-sm">
                                 <div class="h-[14px]"></div>
                             </div>
-                            <div class="col-span-6 sm:col-span-2 flex flex-col">
-                                <label class="block text-[10px] font-bold text-slate-500 uppercase tracking-widest px-1">Idade</label>
-                                <input v-model="form.idadeConjuge" type="number" readonly class="w-full bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-4 py-2.5 text-brand-green font-bold text-sm shadow-sm opacity-80 cursor-not-allowed">
+                            <div v-if="showField('idadeConjuge')" class="col-span-6 sm:col-span-2 flex flex-col">
+                                <label class="block text-[10px] font-bold text-slate-500 uppercase tracking-widest px-1">Idade <span v-if="req('idadeConjuge')" class="text-red-500">*</span></label>
+                                <input v-model="form.idadeConjuge" type="number" min="0" max="130" placeholder="Idade" :disabled="isReadOnly" class="w-full bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 rounded-xl px-4 py-2.5 text-sm text-brand-green font-bold focus:outline-none focus:border-brand-green/40 focus:ring-1 focus:ring-brand-green/40 transition-all shadow-sm">
                                 <div class="h-[14px]"></div>
                             </div>
-                            <div class="col-span-12 sm:col-span-4 flex flex-col">
-                                <SearchableSelect v-model="form.nacionalidadeConjuge" :options="nationalities" label="Nacionalidade" placeholder="SELECIONE" :disabled="isReadOnly"  required />
+                            <div v-if="showField('nacionalidadeConjuge')" class="col-span-12 sm:col-span-4 flex flex-col">
+                                <SearchableSelect v-model="form.nacionalidadeConjuge" :options="nationalities" label="Nacionalidade" placeholder="SELECIONE" :disabled="isReadOnly" :required="req('nacionalidadeConjuge')" />
                                 <div class="h-[14px]"></div>
                             </div>
-                            <div class="col-span-12 sm:col-span-3 flex flex-col">
-                                <SearchableSelect v-model="form.estadoCivilConjuge" :options="maritals" label="Estado Civil do 2º Titular" placeholder="SELECIONE" :error="errors.estadoCivilConjuge" :disabled="isReadOnly || mirrorMaritalStatus"  required />
+                            <div v-if="showField('estadoCivilConjuge')" class="col-span-12 sm:col-span-3 flex flex-col">
+                                <SearchableSelect v-model="form.estadoCivilConjuge" :options="maritals" label="Estado Civil do 2º Titular" placeholder="SELECIONE" :error="errors.estadoCivilConjuge" :disabled="isReadOnly || mirrorMaritalStatus" :required="req('estadoCivilConjuge')" />
                                 <div class="h-[14px] px-1 text-[9px] font-medium text-slate-400 leading-[14px] truncate">{{ mirrorMaritalStatus ? 'Igual ao do 1º titular' : 'Estado civil legal (vai para o contrato)' }}</div>
                             </div>
-                            <div class="col-span-12 sm:col-span-12 flex flex-col">
-                                <SearchableSelect v-model="form.profissaoConjuge" :options="professions" allow-create create-label="Usar profissão" label="Profissão do 2º Titular" placeholder="SELECIONE" :disabled="isReadOnly"  required />
+                            <div v-if="showField('profissaoConjuge')" class="col-span-12 sm:col-span-12 flex flex-col">
+                                <SearchableSelect v-model="form.profissaoConjuge" :options="professions" allow-create create-label="Usar profissão" label="Profissão do 2º Titular" placeholder="SELECIONE" :disabled="isReadOnly" :required="req('profissaoConjuge')" />
                                 <div class="h-[14px]"></div>
                             </div>
                         </div>
 
-                        <div class="col-span-12 sm:col-span-3 flex flex-col" v-if="form.temConjuge && form.tipoRelacionamento === 'Casal/Namorados'">
-                            <label class="block text-[10px] font-bold text-slate-500 uppercase tracking-widest px-1">Quantidade de Filhos</label>
+                        <div class="col-span-12 sm:col-span-3 flex flex-col" v-if="(form.temConjuge && form.tipoRelacionamento === 'Casal/Namorados') && showField('quantidadeFilhos')">
+                            <label class="block text-[10px] font-bold text-slate-500 uppercase tracking-widest px-1">Quantidade de Filhos <span v-if="req('quantidadeFilhos')" class="text-red-500">*</span></label>
                             <input v-model="form.quantidadeFilhos" type="number" :disabled="isReadOnly" class="w-full bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 rounded-xl px-4 py-2.5 text-sm text-slate-900 dark:text-white focus:outline-none focus:border-brand-green/40 focus:ring-1 focus:ring-brand-green/40 transition-all shadow-sm">
                             <div class="h-[14px]"></div>
                         </div>
                         
-                        <div class="col-span-12 sm:col-span-3 flex flex-col" v-if="form.temConjuge && form.tipoRelacionamento === 'Casal/Namorados'">
-                            <SearchableSelect v-model="form.tempoJuntos" :options="togetherOptions" label="Tempo Juntos" placeholder="TEMPO..." :error="errors.tempoJuntos" :disabled="isReadOnly"  required />
+                        <div class="col-span-12 sm:col-span-3 flex flex-col" v-if="(form.temConjuge && form.tipoRelacionamento === 'Casal/Namorados') && showField('tempoJuntos')">
+                            <SearchableSelect v-model="form.tempoJuntos" :options="togetherOptions" label="Tempo Juntos" placeholder="TEMPO..." :error="errors.tempoJuntos" :disabled="isReadOnly" :required="req('tempoJuntos')" />
                             <div class="h-[14px]" v-if="!errors.tempoJuntos"></div>
                         </div>
 
-                        <div class="col-span-12" :class="(form.temConjuge && form.tipoRelacionamento === 'Casal/Namorados') ? 'sm:col-span-6' : 'sm:col-span-12'" flex flex-col>
-                            <SearchableSelect v-model="form.rendaFamiliar" :options="incomes" label="Renda Mensal" placeholder="SELECIONE A FAIXA DE RENDA" :error="errors.rendaFamiliar" :disabled="isReadOnly" />
+                        <div v-if="showField('rendaFamiliar')" class="col-span-12 flex flex-col" :class="(form.temConjuge && form.tipoRelacionamento === 'Casal/Namorados') ? 'sm:col-span-6' : 'sm:col-span-12'">
+                            <SearchableSelect v-model="form.rendaFamiliar" :options="incomes" label="Renda Mensal" placeholder="SELECIONE A FAIXA DE RENDA" :error="errors.rendaFamiliar" :disabled="isReadOnly" :required="req('rendaFamiliar')" />
                             <div class="h-[14px]" v-if="!errors.rendaFamiliar"></div>
                         </div>
                     </div>
                 </section>
 
                 <!-- Bloco 4: Origem, Endereço & Logística -->
-                <section class="space-y-4">
+                <section v-if="showAny('cep', 'rua', 'numero', 'bairro', 'cidade', 'estado', 'complemento', 'pontoReferencia', 'local', 'opc_id', 'qualification', 'cortesia')" class="space-y-4">
                     <div class="flex items-center gap-3 border-b border-slate-200 dark:border-slate-800 pb-2">
                         <span class="w-1.5 h-6 bg-brand-green rounded-full"></span>
                         <h3 class="text-[10px] font-bold text-slate-500 uppercase tracking-widest">4. Origem, Endereço & Logística</h3>
                     </div>
                     
                     <div class="grid grid-cols-12 gap-x-4 gap-y-2">
-                        <div class="col-span-12 sm:col-span-3 flex flex-col">
-                            <label class="block text-[10px] font-bold text-slate-500 uppercase tracking-widest px-1">CEP <span class="text-red-500">*</span></label>
+                        <div v-if="showField('cep')" class="col-span-12 sm:col-span-3 flex flex-col">
+                            <label class="block text-[10px] font-bold text-slate-500 uppercase tracking-widest px-1">CEP <span v-if="req('cep')" class="text-red-500">*</span></label>
                             <div class="relative h-[38px]">
                                 <input :value="form.cep" @input="onInputMask($event, 'cep', 'cep')" @blur="lookupCEP" type="text" placeholder="00000-000" :disabled="isReadOnly" class="w-full h-full bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 rounded-xl px-4 py-2.5 pr-9 text-sm text-slate-900 dark:text-white focus:outline-none focus:border-brand-green/40 focus:ring-1 focus:ring-brand-green/40 transition-all shadow-sm">
                                 <div class="absolute right-3 top-1/2 -translate-y-1/2">
@@ -643,63 +662,75 @@ watch(() => form.value.cortesia, (newVal, oldVal) => {
                                 </span>
                             </div>
                         </div>
-                        <div class="col-span-12 sm:col-span-7 flex flex-col">
-                            <label class="block text-[10px] font-bold text-slate-500 uppercase tracking-widest px-1">Logradouro (Rua/Av)</label>
+                        <div v-if="showField('rua')" class="col-span-12 sm:col-span-7 flex flex-col">
+                            <label class="block text-[10px] font-bold text-slate-500 uppercase tracking-widest px-1">Logradouro (Rua/Av) <span v-if="req('rua')" class="text-red-500">*</span></label>
                             <input v-model="form.rua" type="text" :disabled="isReadOnly" class="w-full bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 rounded-xl px-4 py-2.5 text-sm text-slate-900 dark:text-white focus:outline-none focus:border-brand-green/40 focus:ring-1 focus:ring-brand-green/40 transition-all shadow-sm uppercase">
                             <div class="h-[14px]"></div>
                         </div>
-                        <div class="col-span-12 sm:col-span-2 flex flex-col">
-                            <label class="block text-[10px] font-bold text-slate-500 uppercase tracking-widest px-1">Nº</label>
+                        <div v-if="showField('numero')" class="col-span-12 sm:col-span-2 flex flex-col">
+                            <label class="block text-[10px] font-bold text-slate-500 uppercase tracking-widest px-1">Nº <span v-if="req('numero')" class="text-red-500">*</span></label>
                             <input v-model="form.numero" type="text" :disabled="isReadOnly" class="w-full bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 rounded-xl px-4 py-2.5 text-sm text-slate-900 dark:text-white focus:outline-none focus:border-brand-green/40 focus:ring-1 focus:ring-brand-green/40 transition-all shadow-sm uppercase">
                             <div class="h-[14px]"></div>
                         </div>
-                        <div class="col-span-12 sm:col-span-5 flex flex-col">
-                            <label class="block text-[10px] font-bold text-slate-500 uppercase tracking-widest px-1">Bairro <span class="text-red-500">*</span></label>
+                        <div v-if="showField('bairro')" class="col-span-12 sm:col-span-5 flex flex-col">
+                            <label class="block text-[10px] font-bold text-slate-500 uppercase tracking-widest px-1">Bairro <span v-if="req('bairro')" class="text-red-500">*</span></label>
                             <input v-model="form.bairro" type="text" :disabled="isReadOnly" class="w-full bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 rounded-xl px-4 py-2.5 text-sm text-slate-900 dark:text-white focus:outline-none focus:border-brand-green/40 focus:ring-1 focus:ring-brand-green/40 transition-all shadow-sm uppercase">
                             <div class="h-[14px]"></div>
                         </div>
-                        <div class="col-span-12 sm:col-span-5 flex flex-col">
-                            <label class="block text-[10px] font-bold text-slate-500 uppercase tracking-widest px-1">Cidade <span class="text-red-500">*</span></label>
+                        <div v-if="showField('cidade')" class="col-span-12 sm:col-span-5 flex flex-col">
+                            <label class="block text-[10px] font-bold text-slate-500 uppercase tracking-widest px-1">Cidade <span v-if="req('cidade')" class="text-red-500">*</span></label>
                             <input v-model="form.cidade" type="text" :disabled="isReadOnly" class="w-full bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 rounded-xl px-4 py-2.5 text-sm text-slate-900 dark:text-white focus:outline-none focus:border-brand-green/40 focus:ring-1 focus:ring-brand-green/40 transition-all shadow-sm uppercase">
                             <div class="h-[14px]"></div>
                         </div>
-                        <div class="col-span-12 sm:col-span-2 flex flex-col">
-                            <SearchableSelect v-model="form.estado" :options="states" label="UF" placeholder="UF" :disabled="isReadOnly" />
+                        <div v-if="showField('estado')" class="col-span-12 sm:col-span-2 flex flex-col">
+                            <SearchableSelect v-model="form.estado" :options="states" label="UF" placeholder="UF" :disabled="isReadOnly" :required="req('estado')" />
                             <div class="h-[14px]"></div>
                         </div>
                         
-                        <div class="col-span-12 sm:col-span-6 flex flex-col">
-                            <SearchableSelect v-model="form.local" :options="locations" label="Ponto de captação" placeholder="SELECIONE" :error="errors.local" :disabled="isReadOnly"  required />
+                        <div v-if="showField('complemento')" class="col-span-12 sm:col-span-6 flex flex-col">
+                            <label class="block text-[10px] font-bold text-slate-500 uppercase tracking-widest px-1">Complemento <span v-if="req('complemento')" class="text-red-500">*</span></label>
+                            <input v-model="form.complemento" type="text" :disabled="isReadOnly" class="w-full bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 rounded-xl px-4 py-2.5 text-sm text-slate-900 dark:text-white focus:outline-none focus:border-brand-green/40 focus:ring-1 focus:ring-brand-green/40 transition-all shadow-sm uppercase">
+                            <div class="h-[14px]"></div>
+                        </div>
+                        <div v-if="showField('pontoReferencia')" class="col-span-12 sm:col-span-6 flex flex-col">
+                            <label class="block text-[10px] font-bold text-slate-500 uppercase tracking-widest px-1">Ponto de Referência <span v-if="req('pontoReferencia')" class="text-red-500">*</span></label>
+                            <input v-model="form.pontoReferencia" type="text" :disabled="isReadOnly" class="w-full bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 rounded-xl px-4 py-2.5 text-sm text-slate-900 dark:text-white focus:outline-none focus:border-brand-green/40 focus:ring-1 focus:ring-brand-green/40 transition-all shadow-sm uppercase">
+                            <div class="h-[14px]"></div>
+                        </div>
+
+                        <div v-if="showField('local')" class="col-span-12 sm:col-span-6 flex flex-col">
+                            <SearchableSelect v-model="form.local" :options="locations" label="Ponto de captação" placeholder="SELECIONE" :error="errors.local" :disabled="isReadOnly" :required="req('local')" />
                             <div class="h-[14px]" v-if="!errors.local"></div>
                         </div>
-                        <div class="col-span-12 sm:col-span-6 flex flex-col">
-                            <SearchableSelect v-model="form.opc_id" :options="promoters" label="Promotor Responsável" placeholder="NENHUM" :error="errors.opc_id" :disabled="isReadOnly"  required />
+                        <div v-if="showField('opc_id')" class="col-span-12 sm:col-span-6 flex flex-col">
+                            <SearchableSelect v-model="form.opc_id" :options="promoters" label="Promotor Responsável" placeholder="NENHUM" :error="errors.opc_id" :disabled="isReadOnly" :required="req('opc_id')" />
                             <div class="h-[14px]" v-if="!errors.opc_id"></div>
                         </div>
-                        <div class="col-span-12 sm:col-span-6 flex flex-col">
+                        <div v-if="showField('qualification')" class="col-span-12 sm:col-span-6 flex flex-col">
                             <SearchableSelect v-model="form.qualification" :options="qualifications.map(q => ({ label: q.code + ' - ' + q.name, value: q.code }))" label="Qualificação Atual" placeholder="SELECIONE" :error="errors.qualification" :disabled="isReadOnly || !can('atendimentos.alterar_qualificacao')"  required />
                             <div class="h-[14px]" v-if="!errors.qualification"></div>
                         </div>
-                        <div class="col-span-12 sm:col-span-6 flex flex-col">
-                            <SearchableSelect v-model="form.cortesia" :options="giftOptions" label="Cortesias Entregues" placeholder="SELECIONE" multiple :error="errors.cortesia" :disabled="isReadOnly" required />
+                        <div v-if="showField('cortesia')" class="col-span-12 sm:col-span-6 flex flex-col">
+                            <SearchableSelect v-model="form.cortesia" :options="giftOptions" label="Cortesias Entregues" placeholder="SELECIONE" multiple :error="errors.cortesia" :disabled="isReadOnly" :required="req('cortesia')" />
                             <div class="h-[14px]" v-if="!errors.cortesia"></div>
                         </div>
                     </div>
                 </section>
 
                 <!-- Bloco 5: Observações -->
-                <section class="space-y-3">
+                <section v-if="showAny('viagensPorAno', 'observacoes')" class="space-y-3">
                     <div class="flex items-center gap-3 border-b border-slate-200 dark:border-slate-800 pb-2">
                         <span class="w-1.5 h-6 bg-brand-green rounded-full"></span>
                         <h3 class="text-[10px] font-bold text-slate-500 uppercase tracking-widest">5. Observações do Atendimento</h3>
                     </div>
-                    <div class="flex flex-col sm:w-64">
-                        <label class="block text-[10px] font-bold text-slate-500 uppercase tracking-widest px-1">Quantidade de Viagens por Ano</label>
+                    <div v-if="showField('viagensPorAno')" class="flex flex-col sm:w-64">
+                        <label class="block text-[10px] font-bold text-slate-500 uppercase tracking-widest px-1">Quantidade de Viagens por Ano <span v-if="req('viagensPorAno')" class="text-red-500">*</span></label>
                         <input v-model="form.viagensPorAno" type="number" min="0" max="365" step="1" inputmode="numeric" :disabled="isReadOnly" placeholder="EX: 2" class="w-full bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 rounded-xl px-4 py-2.5 text-sm text-slate-900 dark:text-white focus:outline-none focus:border-brand-green/40 focus:ring-1 focus:ring-brand-green/40 transition-all shadow-sm disabled:opacity-50 placeholder:text-slate-400 dark:placeholder:text-slate-500">
                         <div v-if="errors.viagensPorAno" class="text-red-500 text-[10px] mt-1 px-1 font-medium">{{ errors.viagensPorAno }}</div>
                     </div>
-                    <div class="flex flex-col">
-                        <label class="block text-[10px] font-bold text-slate-500 uppercase tracking-widest px-1">Detalhes Adicionais</label>
+                    <div v-if="showField('observacoes')" class="flex flex-col">
+                        <label class="block text-[10px] font-bold text-slate-500 uppercase tracking-widest px-1">Detalhes Adicionais <span v-if="req('observacoes')" class="text-red-500">*</span></label>
+                        <p v-if="errors.observacoes" class="text-red-500 text-[10px] mt-1 px-1 font-medium">{{ errors.observacoes }}</p>
                         <textarea v-model="form.observacoes" rows="3" :disabled="isReadOnly" placeholder="DETALHES RELEVANTES SOBRE O PERFIL, NEGOCIAÇÃO OS LOGÍSTICA..." class="w-full bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 rounded-xl px-4 py-3 text-sm text-slate-900 dark:text-white focus:outline-none focus:border-brand-green/40 focus:ring-1 focus:ring-brand-green/40 transition-all shadow-sm uppercase placeholder:text-slate-400 dark:placeholder:text-slate-500 resize-none disabled:opacity-50"></textarea>
                     </div>
                 </section>

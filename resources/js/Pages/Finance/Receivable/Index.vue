@@ -220,7 +220,10 @@ const props = defineProps({
     receivables: Object,
     filters: Object,
     kpis: Object,
-    bankAccounts: Array
+    summary: { type: Object, default: () => ({}) },
+    bankAccounts: Array,
+    paymentMethods: { type: Array, default: () => [] },
+    categories: { type: Object, default: () => ({}) },
 });
 
 const search = ref(props.filters.search || '');
@@ -232,54 +235,80 @@ const today = new Date();
 const firstDayOfMonth = new Date(today.getFullYear(), today.getMonth(), 1).toISOString().split('T')[0];
 const lastDayOfMonth = new Date(today.getFullYear(), today.getMonth() + 1, 0).toISOString().split('T')[0];
 
-const advancedFilters = useForm({
-    due_date_start: props.filters.due_date_start || '',
-    due_date_end: props.filters.due_date_end || '',
-    paid_at_start: props.filters.paid_at_start || '',
-    paid_at_end: props.filters.paid_at_end || '',
-    payment_method: props.filters.payment_method || '',
-    recipient: props.filters.recipient || '',
-    min_amount: props.filters.min_amount || '',
-    max_amount: props.filters.max_amount || '',
-    sales_service_id: props.filters.sales_service_id || '',
-    status: props.filters.status || ''
-});
+const FILTER_FIELDS = ['due_date_start', 'due_date_end', 'paid_at_start', 'paid_at_end', 'payment_method', 'recipient',
+    'min_amount', 'max_amount', 'status', 'category', 'contract'];
+
+const advancedFilters = useForm(Object.fromEntries(FILTER_FIELDS.map(k => [k, props.filters?.[k] ?? ''])));
+
+// Mantém o formulário igual ao que o servidor realmente aplicou (ex.: mês atual no primeiro acesso)
+watch(() => props.filters, (f) => {
+    FILTER_FIELDS.forEach(k => { advancedFilters[k] = f?.[k] ?? ''; });
+}, { deep: true });
+
+// Parâmetros enviados: todos os filtros + busca (valor vazio = sem restrição)
+const currentParams = () => ({ ...advancedFilters.data(), search: search.value });
 
 const applyFilters = () => {
-    advancedFilters.get(route('finance.receivables.index'), {
+    router.get(route('finance.receivables.index'), currentParams(), {
         preserveState: true,
+        preserveScroll: true,
         replace: true,
-        data: { search: search.value }
     });
     showFilters.value = false;
 };
 
+// Relatório (CSV/Excel) com exatamente os filtros aplicados na tela
+// Se a rota ainda não existir no servidor (cache de rotas / backend não atualizado), só esconde o botão
+const exportUrl = computed(() => {
+    try {
+        if (typeof route().has === 'function' && !route().has('finance.receivables.export')) return null;
+        const params = new URLSearchParams();
+        Object.entries({ ...(props.filters || {}) }).forEach(([k, v]) => params.append(k, v ?? ''));
+        return route('finance.receivables.export') + '?' + params.toString();
+    } catch (e) {
+        return null;
+    }
+});
 
+const exportPdfUrl = computed(() => (exportUrl.value ? exportUrl.value + '&format=pdf' : null));
+
+const localDate = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+
+
+// Datas no fuso local (toISOString usa UTC e, à noite, pulava para o dia seguinte)
 const setDateRange = (range) => {
     const t = new Date();
     if (range === 'hoje') {
-        advancedFilters.due_date_start = t.toISOString().split('T')[0];
-        advancedFilters.due_date_end = t.toISOString().split('T')[0];
+        advancedFilters.due_date_start = localDate(t);
+        advancedFilters.due_date_end = localDate(t);
     } else if (range === '7dias') {
         const past = new Date();
         past.setDate(t.getDate() - 7);
-        advancedFilters.due_date_start = past.toISOString().split('T')[0];
-        advancedFilters.due_date_end = t.toISOString().split('T')[0];
+        advancedFilters.due_date_start = localDate(past);
+        advancedFilters.due_date_end = localDate(t);
+    } else if (range === 'proximos7') {
+        const next = new Date();
+        next.setDate(t.getDate() + 7);
+        advancedFilters.due_date_start = localDate(t);
+        advancedFilters.due_date_end = localDate(next);
     } else if (range === 'mes') {
-        const firstDay = new Date(t.getFullYear(), t.getMonth(), 1);
-        const lastDay = new Date(t.getFullYear(), t.getMonth() + 1, 0);
-        advancedFilters.due_date_start = firstDay.toISOString().split('T')[0];
-        advancedFilters.due_date_end = lastDay.toISOString().split('T')[0];
+        advancedFilters.due_date_start = localDate(new Date(t.getFullYear(), t.getMonth(), 1));
+        advancedFilters.due_date_end = localDate(new Date(t.getFullYear(), t.getMonth() + 1, 0));
+    } else if (range === 'todos') {
+        advancedFilters.due_date_start = '';
+        advancedFilters.due_date_end = '';
     }
 };
 
+// Limpar = sem nenhuma restrição (todas as parcelas, exceto canceladas)
 const clearFilters = () => {
-    advancedFilters.reset();
+    FILTER_FIELDS.forEach(k => { advancedFilters[k] = ''; });
+    search.value = '';
     applyFilters();
 };
 
 const hasActiveFilters = computed(() => {
-    return Object.values(advancedFilters.data()).some(val => val !== '');
+    return Object.values(advancedFilters.data()).some(val => val !== '' && val !== null);
 });
 
 
@@ -293,9 +322,10 @@ const formatDate = (dateString) => {
     return new Intl.DateTimeFormat('pt-BR').format(date);
 };
 
-watch(search, debounce(function (value) {
-    advancedFilters.get(route('finance.receivables.index'), { data: { search: value }, preserveState: true, replace: true });
-}, 300));
+// A busca envia junto os demais filtros (antes o texto digitado não chegava ao servidor)
+watch(search, debounce(function () {
+    applyFilters();
+}, 400));
 
 const statusFilter = computed({
     get: () => advancedFilters.status,
@@ -315,6 +345,7 @@ const getStatusBadge = (status) => {
         pending: { label: 'A Receber', color: 'bg-yellow-500/10 text-yellow-500 border-yellow-500/20' },
         paid: { label: 'Pago', color: 'bg-emerald-500/10 text-emerald-500 border-emerald-500/20' },
         overdue: { label: 'Atrasado', color: 'bg-red-500/10 text-red-500 border-red-500/20' },
+        partially_paid: { label: 'Parcial', color: 'bg-sky-500/10 text-sky-500 border-sky-500/20' },
         cancelled: { label: 'Cancelado', color: 'bg-red-500/10 text-red-500 border-red-500/20' }
     };
     return config[status] || { label: 'Desconhecido', color: 'bg-slate-500/10 text-slate-500 border-slate-500/20' };
@@ -432,7 +463,7 @@ const getStatusBadge = (status) => {
                             <div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
                                 <svg class="w-4 h-4 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
                             </div>
-                            <input v-model="search" type="text" placeholder="Buscar por cliente ou descrição..." class="w-full pl-8 pr-2 py-1.5 bg-white dark:bg-slate-800/50 border-slate-200 dark:border-slate-700 rounded-lg text-[10px] text-slate-900 dark:text-white focus:ring-brand-green/20 placeholder-slate-400">
+                            <input v-model="search" type="text" placeholder="Buscar por cliente, CPF, contrato ou descrição..." class="w-full pl-8 pr-2 py-1.5 bg-white dark:bg-slate-800/50 border-slate-200 dark:border-slate-700 rounded-lg text-[10px] text-slate-900 dark:text-white focus:ring-brand-green/20 placeholder-slate-400">
                         </div>
                         <div class="flex items-center bg-slate-100 dark:bg-slate-800 p-1 rounded-lg shrink-0">
                             <button @click="viewMode = 'list'" :class="viewMode === 'list' ? 'bg-white dark:bg-slate-700 shadow text-slate-900 dark:text-white' : 'text-slate-500 hover:text-slate-700 dark:hover:text-slate-300'" class="px-2.5 py-1 text-[9px] font-bold rounded-md transition-all uppercase tracking-widest">Lista</button>
@@ -488,6 +519,8 @@ const getStatusBadge = (status) => {
                                     <div class="flex flex-wrap gap-2">
                                         <button @click="setDateRange('hoje')" type="button" class="px-3 py-1.5 bg-slate-100 dark:bg-slate-800 hover:bg-brand-green/10 hover:text-brand-green text-slate-600 dark:text-slate-300 rounded-lg text-xs font-bold transition-colors">Hoje</button>
                                         <button @click="setDateRange('7dias')" type="button" class="px-3 py-1.5 bg-slate-100 dark:bg-slate-800 hover:bg-brand-green/10 hover:text-brand-green text-slate-600 dark:text-slate-300 rounded-lg text-xs font-bold transition-colors">Últimos 7 dias</button>
+                                        <button @click="setDateRange('proximos7')" type="button" class="px-3 py-1.5 bg-slate-100 dark:bg-slate-800 hover:bg-brand-green/10 hover:text-brand-green text-slate-600 dark:text-slate-400 rounded-lg text-xs font-semibold transition-colors">Próximos 7 dias</button>
+                                        <button @click="setDateRange('todos')" type="button" class="px-3 py-1.5 bg-slate-100 dark:bg-slate-800 hover:bg-brand-green/10 hover:text-brand-green text-slate-600 dark:text-slate-400 rounded-lg text-xs font-semibold transition-colors">Qualquer data</button>
                                         <button @click="setDateRange('mes')" type="button" class="px-3 py-1.5 bg-slate-100 dark:bg-slate-800 hover:bg-brand-green/10 hover:text-brand-green text-slate-600 dark:text-slate-300 rounded-lg text-xs font-bold transition-colors">Este Mês</button>
                                     </div>
                                 </div>
@@ -517,8 +550,9 @@ const getStatusBadge = (status) => {
                                 <div class="space-y-1">
                                     <label class="text-[10px] font-bold text-slate-500 uppercase tracking-widest">Status da Parcela</label>
                                     <select v-model="advancedFilters.status" class="w-full bg-white dark:bg-slate-800/50 border-slate-200 dark:border-slate-700 rounded-lg text-sm text-slate-900 dark:text-white focus:ring-brand-green/20">
-                                        <option value="">Qualquer Status</option>
-                                        <option value="pending">A Pagar / A Vencer</option>
+                                        <option value="">Todos (exceto cancelados)</option>
+                                        <option value="pending">A Receber (inclui parciais)</option>
+                                        <option value="partially_paid">Pago parcialmente</option>
                                         <option value="paid">Pago</option>
                                         <option value="overdue">Atrasado</option>
                                         <option value="cancelled">Cancelada</option>
@@ -529,12 +563,7 @@ const getStatusBadge = (status) => {
                                     <label class="text-[10px] font-bold text-slate-500 uppercase tracking-widest">Forma de Pagamento</label>
                                     <select v-model="advancedFilters.payment_method" class="w-full bg-white dark:bg-slate-800/50 border-slate-200 dark:border-slate-700 rounded-lg text-sm text-slate-900 dark:text-white focus:ring-brand-green/20">
                                         <option value="">Qualquer Forma</option>
-                                        <option value="PIX">PIX</option>
-                                        <option value="Boleto">Boleto</option>
-                                        <option value="Cartão de Crédito">Cartão de Crédito</option>
-                                        <option value="Cartão de Débito">Cartão de Débito</option>
-                                        <option value="Dinheiro">Dinheiro</option>
-                                        <option value="Transferência">Transferência</option>
+                                        <option v-for="m in paymentMethods" :key="m" :value="m">{{ m }}</option>
                                     </select>
                                 </div>
 
@@ -544,6 +573,7 @@ const getStatusBadge = (status) => {
                                         <option value="">Qualquer Recebedor</option>
                                         <option value="proprietario">Proprietário do Hotel</option>
                                         <option value="comercializadora">Comercializadora</option>
+                                        <option value="none">Sem recebedor definido</option>
                                     </select>
                                 </div>
 
@@ -559,8 +589,16 @@ const getStatusBadge = (status) => {
                                 </div>
                                 
                                 <div class="space-y-1">
-                                    <label class="text-[10px] font-bold text-slate-500 uppercase tracking-widest">ID do Contrato</label>
-                                    <input v-model="advancedFilters.sales_service_id" type="number" placeholder="Ex: 30" class="w-full bg-white dark:bg-slate-800/50 border-slate-200 dark:border-slate-700 rounded-lg text-sm text-slate-900 dark:text-white focus:ring-brand-green/20">
+                                    <label class="text-[10px] font-bold text-slate-500 uppercase tracking-widest">Categoria</label>
+                                    <select v-model="advancedFilters.category" class="w-full bg-white dark:bg-slate-800/50 border-slate-200 dark:border-slate-700 rounded-lg text-sm text-slate-900 dark:text-white focus:ring-brand-green focus:border-brand-green">
+                                        <option value="">Todas</option>
+                                        <option v-for="(label, key) in categories" :key="key" :value="key">{{ label }}</option>
+                                    </select>
+                                </div>
+
+                                <div class="space-y-1">
+                                    <label class="text-[10px] font-bold text-slate-500 uppercase tracking-widest">Nº do Contrato</label>
+                                    <input v-model="advancedFilters.contract" type="text" placeholder="Ex: IVC0004 ou nº do atendimento" class="w-full bg-white dark:bg-slate-800/50 border-slate-200 dark:border-slate-700 rounded-lg text-sm text-slate-900 dark:text-white focus:ring-brand-green/20">
                                 </div>
                             </div>
 
@@ -575,7 +613,33 @@ const getStatusBadge = (status) => {
                         </div>
                     </div>
                 </Teleport>
-                
+
+                <!-- Resumo do resultado filtrado (todas as páginas) -->
+                <div class="px-4 py-3 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center gap-x-6 gap-y-2 text-xs">
+                    <div class="text-slate-500">
+                        <span class="font-bold text-slate-900 dark:text-white">{{ summary.count || 0 }}</span> parcela(s) no filtro
+                        <span v-if="filters.due_date_start || filters.due_date_end" class="text-slate-400">
+                            · vencimento {{ filters.due_date_start ? formatDate(filters.due_date_start) : '...' }} a {{ filters.due_date_end ? formatDate(filters.due_date_end) : '...' }}
+                        </span>
+                    </div>
+                    <div><span class="text-slate-500">Valor total:</span> <span class="font-bold text-slate-900 dark:text-white">{{ formatCurrency(summary.total_amount) }}</span></div>
+                    <div><span class="text-slate-500">Recebido:</span> <span class="font-bold text-emerald-600">{{ formatCurrency(summary.received) }}</span></div>
+                    <div><span class="text-slate-500">A receber:</span> <span class="font-bold text-yellow-600">{{ formatCurrency(summary.open) }}</span></div>
+                    <div><span class="text-slate-500">Atrasado:</span> <span class="font-bold text-red-500">{{ formatCurrency(summary.overdue) }}</span></div>
+                    <div v-if="Number(summary.interest) > 0"><span class="text-slate-500">Juros/Mora:</span> <span class="font-bold text-purple-500">{{ formatCurrency(summary.interest) }}</span></div>
+                    <div v-if="exportUrl" class="ml-auto flex items-center gap-2">
+                        <span class="text-[10px] font-bold uppercase tracking-widest text-slate-400">Relatório:</span>
+                        <a :href="exportUrl" title="Baixar planilha Excel (.xlsx) com os filtros atuais" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-white text-[11px] font-bold uppercase tracking-wider transition-colors bg-emerald-600 hover:bg-emerald-700">
+                            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" /></svg>
+                            Excel
+                        </a>
+                        <a :href="exportPdfUrl" title="Baixar em PDF com os filtros atuais" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-white text-[11px] font-bold uppercase tracking-wider transition-colors bg-red-600 hover:bg-red-700">
+                            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" /></svg>
+                            PDF
+                        </a>
+                    </div>
+                </div>
+
 <div class="overflow-x-auto">
                     <table class="w-full text-left border-collapse">
                         <thead>

@@ -29,6 +29,10 @@ class ProposalBillGenerator
         'credito_contrato_anterior' => 'Valor Pago no Contrato Anterior',
     ];
 
+    public function __construct(private MaintenanceFeeSchedule $maintenance)
+    {
+    }
+
     public static function categoryLabel(?string $category): string
     {
         return self::CATEGORY_LABELS[$category] ?? 'Pagamento';
@@ -62,9 +66,9 @@ class ProposalBillGenerator
             for ($i = 0; $i < $payment->installments; $i++) {
                 $dueDate = Carbon::parse($payment->start_date)->addMonths($i);
 
-                // Lógica especial para Taxa de Manutenção baseada nas regras do Produto
+                // Taxa de Manutenção: vencimentos pela configuração do produto, a partir da data do contrato
                 if ($payment->category === 'taxa_manutencao') {
-                    $dueDate = $this->maintenanceDueDate($product, $i);
+                    $dueDate = $this->maintenance->dueDate($product, $proposal->created_at ?? now(), $i);
                 }
 
                 $categoryLabel = self::categoryLabel($payment->category);
@@ -93,40 +97,4 @@ class ProposalBillGenerator
         }
     }
 
-    private function maintenanceDueDate($product, int $i): Carbon
-    {
-        $baseDate = today()->addYears($product->maintenance_fee_delay_years)->startOfMonth();
-
-        switch ($product->maintenance_fee_start_rule) {
-            case 'semester_based':
-                // Jan-Jul -> Dez do ano atual (ou ano com carência)
-                // Ago-Dez -> Jul do ano seguinte (ou ano com carência + 1)
-                if ($baseDate->month <= 7) {
-                    $dueDate = $baseDate->copy()->month(12)->day($product->maintenance_fee_day);
-                } else {
-                    $dueDate = $baseDate->copy()->addYear()->month(7)->day($product->maintenance_fee_day);
-                }
-                // Se houver mais de uma parcela, aplica a frequência (Anual vs Semestral)
-                if ($i > 0) {
-                    $monthsToAdd = ($product->maintenance_fee_frequency === 'annual') ? 12 : 6;
-                    $dueDate->addMonths($i * $monthsToAdd);
-                }
-                return $dueDate;
-
-            case 'contract_anniversary':
-                // No mês do contrato + carência + i anos/semestres
-                if ($product->maintenance_fee_frequency === 'semestral') {
-                    return $baseDate->copy()->day($product->maintenance_fee_day)->addMonths($i * 6);
-                }
-                return $baseDate->copy()->day($product->maintenance_fee_day)->addYears($i);
-
-            case 'fixed_delay':
-            default:
-                // Apenas carência + dia fixo + i meses/anos
-                if ($product->maintenance_fee_frequency === 'semestral') {
-                    return $baseDate->copy()->day($product->maintenance_fee_day)->addMonths($i * 6);
-                }
-                return $baseDate->copy()->day($product->maintenance_fee_day)->addMonths($i * 12);
-        }
-    }
 }

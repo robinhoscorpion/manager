@@ -76,8 +76,8 @@ class ProposalController extends Controller
             // Criar Proposta
             $proposal = Proposal::create($validated);
 
-            // Criar Pagamentos Detalhados
-            foreach ($validated['payments'] as $paymentData) {
+            // Criar Pagamentos Detalhados (taxa de manutenção vem da configuração do produto)
+            foreach ($this->withAutomaticMaintenance($validated['payments'], $product, now()) as $paymentData) {
                 $proposal->payments()->create($paymentData);
             }
 
@@ -147,9 +147,10 @@ class ProposalController extends Controller
                 'observations' => $validated['observations'],
             ]);
 
-            // Sincroniza Pagamentos: Remove antigos e cria novos
+            // Sincroniza Pagamentos: Remove antigos e cria novos (taxa de manutenção vem da configuração do produto)
             $proposal->payments()->delete();
-            foreach ($validated['payments'] as $paymentData) {
+            $product = Product::find($validated['product_id']);
+            foreach ($this->withAutomaticMaintenance($validated['payments'], $product, $proposal->created_at ?? now()) as $paymentData) {
                 $proposal->payments()->create($paymentData);
             }
 
@@ -182,7 +183,16 @@ class ProposalController extends Controller
             // 2. Atualizar Atendimento
             $proposal->salesService->update(['status' => \App\Models\SalesService::STATUS_APROVADO]);
 
-            // 3. Gerar Parcelas Financeiras (Bills)
+            // 3. Atualiza a taxa de manutenção com a configuração vigente do produto
+            $proposal->load('product');
+            $proposal->payments()->where('category', 'taxa_manutencao')->delete();
+            $maintenanceLine = app(\App\Services\Contracts\MaintenanceFeeSchedule::class)
+                ->paymentLine($proposal->product, $proposal->created_at ?? now());
+            if ($maintenanceLine) {
+                $proposal->payments()->create($maintenanceLine);
+            }
+
+            // 4. Gerar Parcelas Financeiras (Bills)
             $this->generateBills($proposal);
 
             // 4. Automação de Envio de Boas-Vindas e Acesso
@@ -208,6 +218,26 @@ class ProposalController extends Controller
         });
 
         return redirect()->back()->with('success', 'Proposta #' . $proposal->contract_number . ' aprovada e financeiro gerado!');
+    }
+
+    /**
+     * A taxa de manutenção não é negociada na proposta: qualquer linha enviada é descartada
+     * e substituída pela gerada a partir da configuração do produto
+     * (Configurações > Gestão de Manutenção). A linha fica gravada para constar nos documentos.
+     */
+    private function withAutomaticMaintenance(array $payments, ?Product $product, $contractDate): array
+    {
+        $payments = array_values(array_filter($payments, fn ($p) => ($p['category'] ?? null) !== 'taxa_manutencao'));
+
+        $line = $product
+            ? app(\App\Services\Contracts\MaintenanceFeeSchedule::class)->paymentLine($product, \Carbon\Carbon::parse($contractDate))
+            : null;
+
+        if ($line) {
+            $payments[] = $line;
+        }
+
+        return $payments;
     }
 
     /**

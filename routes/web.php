@@ -258,6 +258,7 @@ Route::middleware('auth')->group(function () {
     // Módulo Financeiro
     Route::prefix('financeiro')->name('finance.')->group(function () {
         Route::get('/recebiveis', [\App\Http\Controllers\Finance\ReceivableController::class, 'index'])->name('receivables.index')->middleware('permission:recebiveis.acessar');
+        Route::get('/recebiveis/exportar', [\App\Http\Controllers\Finance\ReceivableController::class, 'export'])->name('receivables.export')->middleware('permission:recebiveis.acessar');
         Route::post('/recebiveis/bulk-pay', [\App\Http\Controllers\Finance\ReceivableController::class, 'bulkPayGlobal'])->name('receivables.bulk-pay')->middleware('permission:recebiveis.gerenciar');
         Route::get('/inadimplencia', [\App\Http\Controllers\Finance\DelinquencyController::class, 'index'])->name('delinquency.index')->middleware('permission:recebiveis.acessar');
         Route::put('/inadimplencia/encargos', [\App\Http\Controllers\Finance\DelinquencyController::class, 'updateSettings'])->name('delinquency.settings')->middleware('permission:recebiveis.gerenciar');

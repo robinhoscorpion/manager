@@ -13,6 +13,7 @@ const props = defineProps({
     products: Array,
     proposals: Array,
     adjustments: Array,
+    paymentMethods: { type: Array, default: () => [] },
 });
 
 const activeTab = ref('products'); // 'products' or 'global'
@@ -26,6 +27,9 @@ const form = useForm({
     maintenance_fee_start_rule: 'semester_based',
     maintenance_fee_day: 10,
     maintenance_fee_delay_years: 0,
+    maintenance_fee_first_half_month: 12,
+    maintenance_fee_second_half_month: 6,
+    maintenance_fee_payment_method: '',
     is_maintenance_exempt: false,
 });
 
@@ -53,6 +57,9 @@ const openEditModal = (product) => {
     form.maintenance_fee_start_rule = product.maintenance_fee_start_rule || 'semester_based';
     form.maintenance_fee_day = product.maintenance_fee_day || 10;
     form.maintenance_fee_delay_years = product.maintenance_fee_delay_years || 0;
+    form.maintenance_fee_first_half_month = product.maintenance_fee_first_half_month || 12;
+    form.maintenance_fee_second_half_month = product.maintenance_fee_second_half_month || 6;
+    form.maintenance_fee_payment_method = product.maintenance_fee_payment_method || '';
     form.is_maintenance_exempt = !!product.is_maintenance_exempt;
     showEditModal.value = true;
 };
@@ -91,7 +98,7 @@ const maskCurrency = (value) => {
 
 const getRuleLabel = (rule) => {
     const rules = {
-        'semester_based': 'Sazonal (Semestral)',
+        'semester_based': 'Automática por semestre',
         'contract_anniversary': 'Aniversário Contrato',
         'fixed_delay': 'Carência Fixa'
     };
@@ -430,7 +437,7 @@ const getRuleLabel = (rule) => {
                             <div class="space-y-1.5">
                                 <label class="text-xs font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider px-1">Regra de Início</label>
                                 <select v-model="form.maintenance_fee_start_rule" class="w-full bg-white dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 rounded-xl px-4 py-3 text-slate-900 dark:text-white text-sm outline-none focus:border-brand-green/50 focus:ring-1 focus:ring-brand-green/50 shadow-sm transition-all">
-                                    <option value="semester_based" class="bg-white dark:bg-slate-800">Sazonal (Jul/Dez)</option>
+                                    <option value="semester_based" class="bg-white dark:bg-slate-800">Automática por semestre</option>
                                     <option value="contract_anniversary" class="bg-white dark:bg-slate-800">Aniversário do Contrato</option>
                                     <option value="fixed_delay" class="bg-white dark:bg-slate-800">Apenas Carência (Dia Fixo)</option>
                                 </select>
@@ -451,6 +458,38 @@ const getRuleLabel = (rule) => {
                                     <option :value="3" class="bg-white dark:bg-slate-800">Começar após 3 Anos</option>
                                 </select>
                             </div>
+                        </div>
+
+                        <div v-if="form.maintenance_fee_start_rule === 'semester_based'" class="space-y-3 p-4 rounded-xl bg-purple-50 dark:bg-purple-500/10 border border-purple-200 dark:border-purple-500/20">
+                            <p class="text-[11px] font-bold text-purple-700 dark:text-purple-300 uppercase tracking-wider">Vencimento automático por semestre do contrato</p>
+                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                                <div class="space-y-1.5">
+                                    <label class="text-xs font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider px-1">Contratos de jan a jun vencem em</label>
+                                    <select v-model.number="form.maintenance_fee_first_half_month" class="w-full bg-white dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 rounded-xl px-4 py-3 text-slate-900 dark:text-white text-sm outline-none">
+                                        <option v-for="m in months" :key="m.value" :value="m.value" class="bg-white dark:bg-slate-800">{{ m.label }} (mesmo ano)</option>
+                                    </select>
+                                </div>
+                                <div class="space-y-1.5">
+                                    <label class="text-xs font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider px-1">Contratos de jul a dez vencem em</label>
+                                    <select v-model.number="form.maintenance_fee_second_half_month" class="w-full bg-white dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 rounded-xl px-4 py-3 text-slate-900 dark:text-white text-sm outline-none">
+                                        <option v-for="m in months" :key="m.value" :value="m.value" class="bg-white dark:bg-slate-800">{{ m.label }} (ano seguinte)</option>
+                                    </select>
+                                </div>
+                            </div>
+                            <p class="text-[11px] text-purple-700/80 dark:text-purple-300/80">
+                                Ex.: contrato em março → 1ª parcela em {{ String(form.maintenance_fee_day).padStart(2, '0') }}/{{ String(form.maintenance_fee_first_half_month).padStart(2, '0') }} do mesmo ano;
+                                contrato em setembro → {{ String(form.maintenance_fee_day).padStart(2, '0') }}/{{ String(form.maintenance_fee_second_half_month).padStart(2, '0') }} do ano seguinte.
+                                A carência (anos) soma ao ano.
+                            </p>
+                        </div>
+
+                        <div class="space-y-1.5">
+                            <label class="text-xs font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider px-1">Forma de pagamento das parcelas</label>
+                            <select v-model="form.maintenance_fee_payment_method" class="w-full bg-white dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 rounded-xl px-4 py-3 text-slate-900 dark:text-white text-sm outline-none">
+                                <option value="" class="bg-white dark:bg-slate-800">Automático (boleto)</option>
+                                <option v-for="m in paymentMethods" :key="m" :value="m" class="bg-white dark:bg-slate-800">{{ m }}</option>
+                            </select>
+                            <p class="text-[11px] text-slate-500 px-1">A taxa de manutenção não aparece mais na proposta: as parcelas são geradas automaticamente na aprovação do contrato com esta configuração.</p>
                         </div>
                     </div>
 

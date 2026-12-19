@@ -80,62 +80,8 @@ class SalesServiceController extends Controller
     {
         $this->applyRelationshipSetting($request);
 
-        $rules = [
-            'date' => 'required|string',
-            'time' => 'required|string',
-            'local' => 'required|string',
-            'opc_id' => 'required|exists:users,id',
-            'qualification' => 'required|string',
-
-            // Titular
-            'nome' => 'required|string|max:255',
-            'cpf' => 'nullable|string|max:14',
-            'rg' => 'nullable|string|max:20',
-            'nacionalidade' => 'nullable|string|max:100',
-            'dataNascimento' => 'required|date',
-            'profissao' => 'required|string',
-            'estadoCivil' => 'required|string',
-            'celular1' => 'required|string',
-            'email' => 'required|email|max:255',
-
-            // Família
-            'quantidadeFilhos' => 'nullable|integer|min:0',
-            'viagensPorAno' => 'nullable|integer|min:0|max:365',
-            'tempoJuntos' => 'nullable|string',
-            'rendaFamiliar' => 'nullable|string',
-            'tipoRelacionamento' => 'nullable|string',
-
-            // Endereço
-            'cep' => 'required|string',
-            'rua' => 'required|string',
-            'bairro' => 'required|string',
-            'numero' => 'required|string',
-            'cidade' => 'required|string',
-            'estado' => 'required|string',
-
-            // Logística
-            'cortesia' => 'required|array',
-
-            // Opcionais
-            'celular2' => 'nullable|string',
-            'complemento' => 'nullable|string',
-            'pontoReferencia' => 'nullable|string',
-            'observacoes' => 'nullable|string',
-            'temConjuge' => 'boolean',
-        ];
-
-        // Validação Condicional do Acompanhante
-        if ($request->temConjuge) {
-            $rules['nomeConjuge'] = 'required|string|max:255';
-            $rules['dataNascimentoConjuge'] = 'required|date';
-            $rules['profissaoConjuge'] = 'required|string';
-            $rules['tipoRelacionamento'] = 'required|string';
-            $rules['estadoCivilConjuge'] = 'required|string';
-
-            if ($request->tipoRelacionamento === 'Casal/Namorados') {
-                $rules['tempoJuntos'] = 'required|string';
-            }
-        }
+        // Campos exibidos/obrigatórios conforme Configurações → Ficha de Atendimento
+        $rules = $this->serviceFormRules($request);
 
         $messages = [
             'required' => 'O campo :attribute é obrigatório.',
@@ -156,6 +102,8 @@ class SalesServiceController extends Controller
             'qualification' => 'Qualificação',
             'nome' => 'Nome',
             'dataNascimento' => 'Data de Nascimento',
+            'idade' => 'Idade',
+            'idadeConjuge' => 'Idade do 2º Titular',
             'profissao' => 'Profissão',
             'estadoCivil' => 'Estado Civil',
             'estadoCivilConjuge' => 'Estado Civil do 2º Titular',
@@ -178,7 +126,7 @@ class SalesServiceController extends Controller
             'profissaoConjuge' => 'Profissão do Cônjuge',
         ];
 
-        $request->validate($rules, $messages, $attributes);
+        $request->validate($rules, $messages, $attributes + \App\Support\ServiceFormFields::attributes());
 
         // Profissão digitada que não existe entra no cadastro como "a revisar" (Configurações → Profissões)
         $request->merge([
@@ -193,11 +141,11 @@ class SalesServiceController extends Controller
                 'cpf' => $request->cpf,
                 'rg' => $request->rg,
                 'nacionalidade' => $request->nacionalidade ?? 'Brasileira',
-                'data_nascimento' => $request->dataNascimento,
-                'idade' => $request->idade,
+                'data_nascimento' => $request->dataNascimento ?: null,
+                'idade' => $request->filled('idade') ? (int) $request->idade : null,
                 'profissao' => $request->profissao,
-                'estado_civil' => $request->estadoCivil,
-                'celular1' => $request->celular1,
+                'estado_civil' => $request->estadoCivil ?: null,
+                'celular1' => $request->celular1 ?: null,
                 'celular2' => $request->celular2,
                 'email' => $request->email,
             ]);
@@ -220,7 +168,7 @@ class SalesServiceController extends Controller
                 'date' => $request->date,
                 'time' => $request->time,
                 'clients' => $request->clients,
-                'local' => $request->local,
+                'local' => $request->local ?: null,
                 'opc_id' => $request->opc_id,
                 'opc' => $request->opc_id ? true : false,
                 'qualification' => $request->qualification,
@@ -233,13 +181,13 @@ class SalesServiceController extends Controller
                 'cpf_conjuge' => $request->cpfConjuge,
                 'rg_conjuge' => $request->rgConjuge,
                 'nacionalidade_conjuge' => $request->nacionalidadeConjuge,
-                'data_nascimento_conjuge' => $request->dataNascimentoConjuge,
-                'idade_conjuge' => $request->idadeConjuge, // Assuming 'idadeConjuge' is passed or calculated
+                'data_nascimento_conjuge' => $request->dataNascimentoConjuge ?: null,
+                'idade_conjuge' => $request->filled('idadeConjuge') ? (int) $request->idadeConjuge : null,
                 'profissao_conjuge' => $request->profissaoConjuge,
                 'estado_civil_conjuge' => $request->estadoCivilConjuge,
 
                 // Família
-                'quantidade_filhos' => $request->quantidadeFilhos,
+                'quantidade_filhos' => (int) ($request->quantidadeFilhos ?? 0),
                 'tempo_juntos' => $request->tempoJuntos,
                 'renda_familiar' => $request->rendaFamiliar,
 
@@ -256,26 +204,7 @@ class SalesServiceController extends Controller
     {
         $this->applyRelationshipSetting($request, $service);
 
-        $validated = $request->validate([
-            'nome' => 'required|string|max:255',
-            'celular1' => 'required|string|max:20',
-            'date' => 'required|string',
-            'time' => 'required|string',
-            'local' => 'required|string',
-            'cortesia' => 'required|array',
-            'nacionalidade' => 'nullable|string|max:100',
-            'dataNascimento' => 'nullable|date',
-            'profissao' => 'nullable|string',
-            'estadoCivil' => 'required|string',
-            'estadoCivilConjuge' => 'required_if:temConjuge,true,1|nullable|string',
-            'rendaFamiliar' => 'nullable|string',
-            'nomeConjuge' => 'nullable|string|max:255',
-            'dataNascimentoConjuge' => 'nullable|date',
-            'profissaoConjuge' => 'nullable|string',
-            'tipoRelacionamento' => 'nullable|string',
-            'tempoJuntos' => 'nullable|string',
-            'viagensPorAno' => 'nullable|integer|min:0|max:365',
-        ], [
+        $validated = $request->validate($this->serviceFormRules($request, $service), [
             'required' => 'O campo :attribute é obrigatório.',
             'required_if' => 'O campo :attribute é obrigatório.',
             'date' => 'A data informada no campo :attribute não é válida.',
@@ -291,7 +220,7 @@ class SalesServiceController extends Controller
             'estadoCivil' => 'Estado Civil',
             'estadoCivilConjuge' => 'Estado Civil do 2º Titular',
             'viagensPorAno' => 'Quantidade de Viagens por Ano',
-        ]);
+        ] + \App\Support\ServiceFormFields::attributes());
 
         // Profissão digitada que não existe entra no cadastro como "a revisar" (Configurações → Profissões)
         $request->merge([
@@ -307,11 +236,11 @@ class SalesServiceController extends Controller
                 'cpf' => $request->cpf,
                 'rg' => $request->rg,
                 'nacionalidade' => $request->nacionalidade,
-                'data_nascimento' => $request->dataNascimento,
-                'idade' => $request->idade,
+                'data_nascimento' => $request->dataNascimento ?: null,
+                'idade' => $request->filled('idade') ? (int) $request->idade : null,
                 'profissao' => $request->profissao,
-                'estado_civil' => $request->estadoCivil,
-                'celular1' => $request->celular1,
+                'estado_civil' => $request->estadoCivil ?: null,
+                'celular1' => $request->celular1 ?: null,
                 'celular2' => $request->celular2,
                 'email' => $request->email,
             ]);
@@ -332,7 +261,7 @@ class SalesServiceController extends Controller
             $service->update([
                 'date' => $request->date,
                 'time' => $request->time,
-                'local' => $request->local,
+                'local' => $request->local ?: null,
                 'opc_id' => $request->opc_id,
                 'opc' => $request->opc_id ? true : false,
                 'qualification' => $request->qualification,
@@ -343,11 +272,11 @@ class SalesServiceController extends Controller
                 'cpf_conjuge' => $request->cpfConjuge,
                 'rg_conjuge' => $request->rgConjuge,
                 'nacionalidade_conjuge' => $request->nacionalidadeConjuge,
-                'data_nascimento_conjuge' => $request->dataNascimentoConjuge,
-                'idade_conjuge' => $request->idadeConjuge,
+                'data_nascimento_conjuge' => $request->dataNascimentoConjuge ?: null,
+                'idade_conjuge' => $request->filled('idadeConjuge') ? (int) $request->idadeConjuge : null,
                 'profissao_conjuge' => $request->profissaoConjuge,
                 'estado_civil_conjuge' => $request->estadoCivilConjuge,
-                'quantidade_filhos' => $request->quantidadeFilhos,
+                'quantidade_filhos' => (int) ($request->quantidadeFilhos ?? 0),
                 'tempo_juntos' => $request->tempoJuntos,
                 'renda_familiar' => $request->rendaFamiliar,
                 'cortesia' => $request->cortesia,
@@ -368,6 +297,37 @@ class SalesServiceController extends Controller
         });
 
         return redirect()->back()->with('success', 'Atendimento atualizado com sucesso!');
+    }
+
+    /**
+     * Regras da ficha conforme Configurações → Ficha de Atendimento (campos exibidos/obrigatórios).
+     * Campo oculto nunca é obrigatório. Com o seletor de 2º titular oculto, o cadastro novo
+     * fica só com o 1º titular (atendimentos antigos com 2º titular mantêm o que foi gravado).
+     */
+    private function serviceFormRules(Request $request, ?SalesService $service = null): array
+    {
+        $config = \App\Models\Setting::serviceForm()['fields'];
+
+        if (!$config['temConjuge']['visible'] && !($service?->tem_conjuge)) {
+            $request->merge(['temConjuge' => false]);
+        }
+        if (!$request->filled('numero')) {
+            $request->merge(['numero' => 'SN']);
+        }
+        // Qualificação oculta no cadastro: entra como "Q - Qualificado"
+        if (!$request->filled('qualification')) {
+            $request->merge(['qualification' => $service?->qualification ?: 'Q']);
+        }
+
+        $hasSecond = (bool) $request->temConjuge;
+        $isCouple = $request->tipoRelacionamento === 'Casal/Namorados';
+
+        return [
+            'date' => 'required|string',
+            'time' => 'required|string',
+            'temConjuge' => 'boolean',
+            'tipoRelacionamento' => ($hasSecond ? 'required' : 'nullable') . '|string',
+        ] + \App\Support\ServiceFormFields::rules($config, $hasSecond, $isCouple);
     }
 
     /**
@@ -681,8 +641,9 @@ class SalesServiceController extends Controller
 
         $formattedDates = [
             'service_date' => ($service->date && ($d = $parseDate($service->date))) ? $d->format('d/m/Y') : date('d/m/Y'),
-            'client_birth' => ($client && $client->data_nascimento && ($d = $parseDate($client->data_nascimento))) ? $d->format('d/m/Y') : '-',
-            'spouse_birth' => ($service->data_nascimento_conjuge && ($d = $parseDate($service->data_nascimento_conjuge))) ? $d->format('d/m/Y') : '-',
+            // Sem data de nascimento: mostra a idade digitada manualmente
+            'client_birth' => ($client && $client->data_nascimento && ($d = $parseDate($client->data_nascimento))) ? $d->format('d/m/Y') : (($client && $client->idade !== null && $client->idade !== '') ? $client->idade . ' anos' : '-'),
+            'spouse_birth' => ($service->data_nascimento_conjuge && ($d = $parseDate($service->data_nascimento_conjuge))) ? $d->format('d/m/Y') : (($service->idade_conjuge !== null && $service->idade_conjuge !== '') ? $service->idade_conjuge . ' anos' : '-'),
         ];
 
         $template = \App\Models\FichaTemplate::where('is_default', true)->first();

@@ -43,8 +43,9 @@ const paymentCategories = [
     { key: 'taxa_contrato', label: 'Taxa de Contrato', color: 'bg-amber-500', icon: 'M9 12l2 2 4-4' },
     { key: 'entrada', label: 'Entrada', color: 'bg-emerald-500', icon: 'M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z' },
     { key: 'saldo', label: 'Saldo', color: 'bg-blue-500', icon: 'M3 10h18M7 15h1m4 0h1m-7 4h12a3 3 0 003-3V8a3 3 0 00-3-3H6a3 3 0 00-3 3v8a3 3 0 003 3z' },
-    { key: 'taxa_manutencao', label: 'Taxa de Manutenção', color: 'bg-purple-500', icon: 'M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4' },
 ];
+// Taxa de Manutenção não é mais negociada na proposta: as parcelas são geradas
+// automaticamente na aprovação, conforme Configurações > Gestão de Manutenção.
 
 const getCategoryMissingBalance = (category) => {
     if (!selectedProduct.value) return 0;
@@ -152,22 +153,23 @@ const updateLineTotal = (index) => {
             .filter((p, i) => p.category === 'entrada' && i !== index)
             .reduce((acc, curr) => acc + (parseFloat(curr.total_value) || 0), 0);
         
-        const percentualLimite = parseFloat(selectedProduct.value.min_down_payment_percentage) || 100;
-        const limiteMaximo = (parseFloat(selectedProduct.value.price) * percentualLimite) / 100;
+        // O percentual do produto é a entrada MÍNIMA: valores acima são permitidos.
+        // O único teto é o valor total do contrato (a entrada não pode passar do total).
+        const limiteMaximo = parseFloat(form.total_value) || 0;
         const totalComNovaLinha = othersSum + newTotalLine;
 
-        if (totalComNovaLinha > (limiteMaximo + 0.01)) {
+        if (limiteMaximo > 0 && totalComNovaLinha > (limiteMaximo + 0.01)) {
             const valorDisponivel = Math.max(0, limiteMaximo - othersSum);
-            
+
             if (value > 0 && Math.floor(valorDisponivel / value) >= 1) {
                 line.installments = Math.floor(valorDisponivel / value);
                 line.total_value = line.installments * value;
-                showLimitWarning(`A entrada atingiu o teto de ${percentualLimite}%. Reduzimos a quantidade de parcelas para ${line.installments} para respeitar o limite.`);
+                showLimitWarning(`A entrada não pode ultrapassar o valor total do contrato. Reduzimos a quantidade de parcelas para ${line.installments}.`);
             } else {
                 line.installments = 1;
                 line.installment_value = valorDisponivel;
                 line.total_value = valorDisponivel;
-                showLimitWarning(`A entrada atingiu o limite de ${percentualLimite}% (${maskCurrency(limiteMaximo)}). O valor da parcela foi ajustado.`);
+                showLimitWarning(`A entrada não pode ultrapassar o valor total do contrato (${maskCurrency(limiteMaximo)}). O valor da parcela foi ajustado.`);
             }
             
             autoBalanceCategory(line.category, index);
@@ -358,25 +360,7 @@ watch(() => form.product_id, (newProductId) => {
             });
         }
 
-        // 2. Taxa de Manutenção (Com lógica de carência)
-        if (!product.is_maintenance_exempt && parseFloat(product.maintenance_fee_value) > 0) {
-            const today = new Date();
-            const startYear = today.getFullYear() + (parseInt(product.maintenance_fee_delay_years) || 0);
-            const startMonth = today.getMonth() + 1; // Início no próximo mês após carência de anos
-            const startDay = parseInt(product.maintenance_fee_day) || 10;
-            
-            // Garantir que a data seja válida (ex: evitar 31 de fevereiro)
-            const startDate = new Date(startYear, startMonth, startDay);
-            
-            initialPayments.push({
-                category: 'taxa_manutencao',
-                payment_method: getDefaultPaymentMethod('boleto'),
-                installments: parseInt(product.maintenance_fee_installments) || 12,
-                installment_value: parseFloat(product.maintenance_fee_value),
-                total_value: (parseInt(product.maintenance_fee_installments) || 12) * parseFloat(product.maintenance_fee_value),
-                start_date: startDate.toISOString().split('T')[0]
-            });
-        }
+        // 2. Taxa de Manutenção: gerada automaticamente pelo backend (não entra na negociação)
 
         // 3. Linha de Entrada (Pré-preenchida com o mínimo exigido)
         const minDownPaymentValue = (productPrice * (parseFloat(product.min_down_payment_percentage) || 0)) / 100;
@@ -439,10 +423,11 @@ const entryPercentage = computed(() => {
     return (currentDownPaymentTotal.value / parseFloat(selectedProduct.value.price)) * 100;
 });
 
+// Entrada acima do mínimo é permitida; só bloqueia se passar do valor total do contrato
 const isDownPaymentOverLimit = computed(() => {
     if (!selectedProduct.value || isViewMode.value) return false;
-    const percentLimit = parseFloat(selectedProduct.value.min_down_payment_percentage) || 100;
-    const valueLimit = (parseFloat(selectedProduct.value.price) * percentLimit) / 100;
+    const valueLimit = parseFloat(form.total_value) || 0;
+    if (valueLimit <= 0) return false;
     return currentDownPaymentTotal.value > (valueLimit + TOLERANCE);
 });
 
@@ -456,13 +441,8 @@ const isTaxaContratoValid = computed(() => {
     return Math.abs(expected - actual) <= TOLERANCE;
 });
 
-const isManutencaoValid = computed(() => {
-    if (isViewMode.value || !selectedProduct.value || selectedProduct.value.is_maintenance_exempt) return true;
-    const expected = (parseInt(selectedProduct.value.maintenance_fee_installments) || 12) * (parseFloat(selectedProduct.value.maintenance_fee_value) || 0);
-    if (expected === 0) return true;
-    const actual = getCategoryTotal('taxa_manutencao');
-    return Math.abs(expected - actual) <= TOLERANCE;
-});
+// Taxa de manutenção é automática (configuração do produto): não é validada na proposta
+const isManutencaoValid = computed(() => true);
 
 const isConfirmingApproval = ref(false);
 const isArtificialProcessing = ref(false);
@@ -722,6 +702,17 @@ const close = () => {
 
                 <!-- Sessões de Pagamento Dinâmicas -->
                 <div class="pt-4" :class="isViewMode ? 'space-y-4' : 'space-y-8'">
+                    <!-- Taxa de manutenção automática (informativo) -->
+                    <div v-if="selectedProduct && !selectedProduct.is_maintenance_exempt && parseFloat(selectedProduct.maintenance_fee_value) > 0"
+                        class="flex items-start gap-3 p-3 rounded-xl bg-purple-500/5 border border-purple-500/20">
+                        <div class="w-2 h-2 mt-1.5 rounded-full bg-purple-500 shrink-0"></div>
+                        <p class="text-[10px] text-slate-600 dark:text-slate-300 leading-relaxed">
+                            <span class="font-black uppercase tracking-widest text-purple-500">Taxa de manutenção automática:</span>
+                            {{ selectedProduct.maintenance_fee_installments || 1 }}x de {{ maskCurrency(selectedProduct.maintenance_fee_value) }}.
+                            As parcelas são geradas na aprovação do contrato conforme Configurações › Gestão de Manutenção e não entram nesta negociação.
+                        </p>
+                    </div>
+
                     <div v-for="cat in paymentCategories" :key="cat.key" class="space-y-3">
                         <div class="flex items-center justify-between border-b border-slate-100 dark:border-white/5 pb-1.5">
                             <div class="flex items-center gap-2.5">
@@ -737,12 +728,12 @@ const close = () => {
                                     <div :class="[
                                         'px-2 py-0.5 rounded-md text-[8px] font-black uppercase tracking-tighter transition-all',
                                         entryPercentage < (selectedProduct.min_down_payment_percentage || 0) ? 'bg-amber-500/10 text-amber-500 border border-amber-500/20' : 
-                                        (entryPercentage > (selectedProduct.min_down_payment_percentage || 0) + 0.1 ? 'bg-red-500/10 text-red-500 border border-red-500/20 shadow-[0_0_100px_rgba(239,68,68,0.1)]' : 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/20')
+                                        'bg-emerald-500/10 text-emerald-400 border border-emerald-500/20'
                                     ]">
                                         {{ entryPercentage.toFixed(1) }}%
                                     </div>
-                                    <span v-if="entryPercentage < (selectedProduct.min_down_payment_percentage || 0)" class="text-[7px] text-amber-500/60 font-bold uppercase tracking-widest">Abaixo do Mín.</span>
-                                    <span v-else-if="entryPercentage > (selectedProduct.min_down_payment_percentage || 0) + 0.1" class="text-[7px] text-red-500/60 font-bold uppercase animate-pulse tracking-widest">Capped em {{ selectedProduct.min_down_payment_percentage }}%</span>
+                                    <span v-if="entryPercentage < (selectedProduct.min_down_payment_percentage || 0)" class="text-[7px] text-amber-500/60 font-bold uppercase tracking-widest">Abaixo do Mín. ({{ selectedProduct.min_down_payment_percentage }}%)</span>
+                                    <span v-else-if="entryPercentage > (selectedProduct.min_down_payment_percentage || 0) + 0.1" class="text-[7px] text-emerald-500/70 font-bold uppercase tracking-widest">Acima do Mín. ({{ selectedProduct.min_down_payment_percentage }}%)</span>
                                 </div>
                             </div>
                             <button 
