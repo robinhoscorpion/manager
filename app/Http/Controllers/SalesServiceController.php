@@ -308,7 +308,8 @@ class SalesServiceController extends Controller
     {
         $config = \App\Models\Setting::serviceForm()['fields'];
 
-        if (!$config['temConjuge']['visible'] && !($service?->tem_conjuge)) {
+        // Seletor de 2º titular oculto vale só no primeiro cadastro; na edição a ficha é completa
+        if (!$service && !$config['temConjuge']['visible']) {
             $request->merge(['temConjuge' => false]);
         }
         if (!$request->filled('numero')) {

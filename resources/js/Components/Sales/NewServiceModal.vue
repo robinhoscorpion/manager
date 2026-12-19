@@ -51,11 +51,11 @@ const isEdit = computed(() => !!props.initialData);
 // Campos exibidos/obrigatórios (Configurações → Ficha de Atendimento).
 // No cadastro novo vale a configuração; na edição, campo oculto aparece se já tiver valor.
 const fieldConfig = computed(() => props.formSettings?.fields || {});
-const hasValue = (v) => Array.isArray(v) ? v.length > 0 : !(v === null || v === undefined || v === '' || v === false || v === 0);
+// A configuração de campos vale só para o primeiro preenchimento: na edição/visualização a ficha aparece completa
 const showField = (key) => {
+    if (isEdit.value) return true;
     const cfg = fieldConfig.value[key];
-    if (!cfg || cfg.visible) return true;
-    return isEdit.value && hasValue(form.value[key]);
+    return !cfg || !!cfg.visible;
 };
 const req = (key) => !!fieldConfig.value[key]?.required;
 const showAny = (...keys) => keys.some((k) => showField(k));
