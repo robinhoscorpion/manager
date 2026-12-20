@@ -178,10 +178,7 @@ class ContractDocumentService
             '${USUARIO_IMPRESSAO}' => auth()->user()->name ?? 'Administrador',
         ];
 
-        foreach ($mockData as $tag => $value) {
-            $cleanTag = str_replace(['${', '}'], '', $tag);
-            $templateProcessor->setValue($cleanTag, $value);
-        }
+        $this->fillVariables($templateProcessor, $mockData);
 
         $tempFileName = 'CONTRATO_' . ($proposal->contract_number ?? $proposal->id) . '.docx';
         $tempPath = storage_path('app/temp/' . $tempFileName);
@@ -363,10 +360,7 @@ class ContractDocumentService
             '${USUARIO_IMPRESSAO}' => auth()->user()->name ?? 'Administrador',
         ];
 
-        foreach ($mockData as $tag => $value) {
-            $cleanTag = str_replace(['${', '}'], '', $tag);
-            $templateProcessor->setValue($cleanTag, $value);
-        }
+        $this->fillVariables($templateProcessor, $mockData);
 
         $tempFileName = 'PROPOSTA_' . ($proposal->contract_number ?? $proposal->id) . '.docx';
         $tempPath = storage_path('app/temp/' . $tempFileName);
@@ -585,6 +579,29 @@ class ContractDocumentService
         $line = app(MaintenanceFeeSchedule::class)->paymentLine($proposal->product, $proposal->created_at ?? $service->date ?? now());
         if ($line) {
             $proposal->setRelation('payments', $proposal->payments->push(new \App\Models\ProposalPayment($line)));
+        }
+    }
+
+    /**
+     * Substitui as variáveis do modelo. Aceita variável digitada com espaço no Word
+     * (ex.: "${CONTRATO_TAXA_MANUTENCAO }"), que antes ficava sem preencher.
+     */
+    private function fillVariables(\PhpOffice\PhpWord\TemplateProcessor $templateProcessor, array $data): void
+    {
+        $variants = [];
+        foreach (array_unique($templateProcessor->getVariables()) as $name) {
+            $key = preg_replace('/\s+/u', '', $name);
+            if ($key !== $name) {
+                $variants[$key][] = $name;
+            }
+        }
+
+        foreach ($data as $tag => $value) {
+            $cleanTag = str_replace(['${', '}'], '', $tag);
+            $templateProcessor->setValue($cleanTag, $value);
+            foreach ($variants[$cleanTag] ?? [] as $name) {
+                $templateProcessor->setValue($name, $value);
+            }
         }
     }
 }
