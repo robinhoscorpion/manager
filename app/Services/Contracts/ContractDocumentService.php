@@ -25,6 +25,8 @@ class ContractDocumentService
             throw new ContractGenerationException('Este atendimento ainda não possui uma proposta gerada para o contrato.', 422);
         }
 
+        $this->ensureMaintenanceLine($proposal, $service);
+
         $template = $proposal->product?->contractTemplate;
 
         // Se o produto não tiver contrato, usa o Global Padrão
@@ -207,6 +209,8 @@ class ContractDocumentService
         if (!$proposal) {
             throw new ContractGenerationException('Este atendimento ainda não possui uma proposta gerada.', 422);
         }
+
+        $this->ensureMaintenanceLine($proposal, $service);
 
         $template = $proposal->product?->proposalTemplate;
 
@@ -565,6 +569,22 @@ class ContractDocumentService
         } catch (ContractGenerationException $e) {
             @unlink($docx['docx']);
             throw $e;
+        }
+    }
+
+    /**
+     * Proposta sem a linha de taxa de manutenção gravada (feita antes de configurar a taxa
+     * no produto, ou não salva de novo): usa a configuração atual do produto só para o documento.
+     */
+    private function ensureMaintenanceLine(\App\Models\Proposal $proposal, SalesService $service): void
+    {
+        if ($proposal->payments->contains('category', 'taxa_manutencao') || !$proposal->product) {
+            return;
+        }
+
+        $line = app(MaintenanceFeeSchedule::class)->paymentLine($proposal->product, $proposal->created_at ?? $service->date ?? now());
+        if ($line) {
+            $proposal->setRelation('payments', $proposal->payments->push(new \App\Models\ProposalPayment($line)));
         }
     }
 }
