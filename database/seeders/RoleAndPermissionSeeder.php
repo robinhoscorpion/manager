@@ -39,6 +39,7 @@ class RoleAndPermissionSeeder extends Seeder
             // ================= Pós-venda =================
             ['name' => 'Acessar Boas-vindas', 'slug' => 'pos_venda.boas_vindas.acessar', 'group' => 'Pós-venda'],
             ['name' => 'Gerenciar Boas-vindas', 'slug' => 'pos_venda.boas_vindas.gerenciar', 'group' => 'Pós-venda'],
+            ['name' => 'Acessar Portal como Sócio', 'slug' => 'pos_venda.boas_vindas.acessar_portal', 'group' => 'Pós-venda'],
 
             ['name' => 'Acessar Gestão de Contratos', 'slug' => 'pos_venda.gestao_contratos.acessar', 'group' => 'Pós-venda'],
             ['name' => 'Gerenciar Gestão de Contratos', 'slug' => 'pos_venda.gestao_contratos.gerenciar', 'group' => 'Pós-venda'],

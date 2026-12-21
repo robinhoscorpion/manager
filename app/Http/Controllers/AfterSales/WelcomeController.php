@@ -241,5 +241,40 @@ class WelcomeController extends Controller
             'client_name' => $client->nome,
         ]);
     }
-}
 
+    /**
+     * Abre o Portal do Sócio já autenticado como o cliente (suporte), sem saber/alterar a senha.
+     * Gera um ticket de uso único válido por 2 minutos; o portal troca o ticket por um token
+     * temporário em /api/socio/acesso-suporte. O ticket vai no "#" da URL (não chega a logs de servidor).
+     */
+    public function accessPortal(Request $request, SalesService $salesService)
+    {
+        $client = $salesService->client;
+        if (!$client) {
+            return back()->with('error', 'Cliente não encontrado para esta venda.');
+        }
+
+        $ticket = Str::random(64);
+        \Illuminate\Support\Facades\Cache::put('socio_support_ticket:' . hash('sha256', $ticket), [
+            'client_id' => $client->id,
+            'user_id' => $request->user()->id,
+            'user_name' => $request->user()->name,
+        ], now()->addMinutes(2));
+
+        try {
+            \App\Models\AuditLog::create([
+                'user_id' => $request->user()->id,
+                'event' => 'portal_support_access',
+                'auditable_type' => \App\Models\Client::class,
+                'auditable_id' => $client->id,
+                'description' => "{$request->user()->name} acessou o Portal do Sócio como {$client->nome} (CPF: {$client->cpf}).",
+                'ip_address' => $request->ip(),
+                'user_agent' => $request->userAgent(),
+            ]);
+        } catch (\Throwable $e) {
+            // Auditoria não deve impedir o acesso
+        }
+
+        return redirect()->away(rtrim(config('services.socio_portal.url'), '/') . '/acesso/#ticket=' . $ticket);
+    }
+}

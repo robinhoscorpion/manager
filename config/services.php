@@ -41,4 +41,9 @@ return [
         'binary' => env('LIBREOFFICE_BINARY'),
     ],
 
+    // Portal do Sócio (site separado). Usado no botão "Acessar portal como sócio" do Boas-vindas.
+    'socio_portal' => [
+        'url' => env('SOCIO_PORTAL_URL', 'https://itacarevacationclub.com.br'),
+    ],
+
 ];

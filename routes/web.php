@@ -276,6 +276,7 @@ Route::middleware('auth')->group(function () {
         Route::patch('/boas-vindas/{salesService}/status', [\App\Http\Controllers\AfterSales\WelcomeController::class, 'updateStatus'])->name('welcome.status.update')->middleware('permission:pos_venda.boas_vindas.gerenciar');
         Route::post('/boas-vindas/{salesService}/send-email', [\App\Http\Controllers\AfterSales\WelcomeController::class, 'sendWelcomeEmail'])->name('welcome.send-email')->middleware('permission:pos_venda.boas_vindas.gerenciar');
         Route::post('/boas-vindas/{salesService}/temp-password', [\App\Http\Controllers\AfterSales\WelcomeController::class, 'generateTempPassword'])->name('welcome.temp-password')->middleware('permission:pos_venda.boas_vindas.gerenciar');
+        Route::get('/boas-vindas/{salesService}/acessar-portal', [\App\Http\Controllers\AfterSales\WelcomeController::class, 'accessPortal'])->name('welcome.access-portal')->middleware('permission:pos_venda.boas_vindas.acessar_portal');
         Route::post('/boas-vindas/bulk-send-credentials', [\App\Http\Controllers\AfterSales\WelcomeController::class, 'bulkSendCredentials'])->name('welcome.bulk-send-credentials')->middleware('permission:pos_venda.boas_vindas.gerenciar');
         
         Route::get('/entrega-contrato', [\App\Http\Controllers\AfterSales\ContractDeliveryController::class, 'index'])->name('contract-delivery.index')->middleware('permission:pos_venda.gestao_contratos.acessar');

@@ -84,6 +84,32 @@ class SocioAuthController extends Controller
     /**
      * Retorna os dados do socio autenticado.
      */
+    /**
+     * Troca o ticket de suporte (gerado no Boas-vindas do sistema) por um token temporário
+     * de 2 horas do sócio. O ticket só pode ser usado uma vez.
+     */
+    public function supportAccess(Request $request)
+    {
+        $request->validate(['ticket' => 'required|string|size:64']);
+
+        $data = \Illuminate\Support\Facades\Cache::pull('socio_support_ticket:' . hash('sha256', $request->ticket));
+        $client = $data ? Client::find($data['client_id']) : null;
+
+        if (!$client) {
+            return response()->json([
+                'message' => 'Link de acesso expirado ou já utilizado. Gere um novo pelo sistema.',
+            ], 422);
+        }
+
+        $token = $client->createToken('suporte:' . $data['user_id'], ['*'], now()->addHours(2))->plainTextToken;
+
+        return response()->json([
+            'token'   => $token,
+            'user'    => $this->formatUserData($client),
+            'support' => ['by' => $data['user_name'], 'expires_in_minutes' => 120],
+        ]);
+    }
+
     public function me(Request $request)
     {
         $client = $request->user();

@@ -22,6 +22,8 @@ Route::prefix('socio')->group(function () {
     // Autenticação Pública
     Route::post('/login', [SocioAuthController::class, 'login']);
     Route::post('/primeiro-acesso', [SocioAuthController::class, 'firstAccess']);
+    // Acesso de suporte (equipe entra como o sócio a partir do Boas-vindas, sem senha)
+    Route::post('/acesso-suporte', [SocioAuthController::class, 'supportAccess'])->middleware('throttle:20,1');
 
     // Rotas Protegidas por Token Sanctum
     Route::middleware('auth:sanctum')->group(function () {
