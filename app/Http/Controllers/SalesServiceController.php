@@ -308,6 +308,13 @@ class SalesServiceController extends Controller
     {
         $config = \App\Models\Setting::serviceForm()['fields'];
 
+        // Na edição, RG e viagens por ano nunca são obrigatórios
+        if ($service) {
+            foreach (\App\Support\ServiceFormFields::OPTIONAL_ON_EDIT as $key) {
+                $config[$key]['required'] = false;
+            }
+        }
+
         // Seletor de 2º titular oculto vale só no primeiro cadastro; na edição a ficha é completa
         if (!$service && !$config['temConjuge']['visible']) {
             $request->merge(['temConjuge' => false]);

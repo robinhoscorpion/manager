@@ -57,7 +57,9 @@ const showField = (key) => {
     const cfg = fieldConfig.value[key];
     return !cfg || !!cfg.visible;
 };
-const req = (key) => !!fieldConfig.value[key]?.required;
+// RG e viagens por ano: obrigatórios (se configurados) só no primeiro cadastro, nunca na edição
+const OPTIONAL_ON_EDIT = ['rg', 'rgConjuge', 'viagensPorAno'];
+const req = (key) => !(isEdit.value && OPTIONAL_ON_EDIT.includes(key)) && !!fieldConfig.value[key]?.required;
 const showAny = (...keys) => keys.some((k) => showField(k));
 const isReadOnly = ref(true);
 const showProposalModal = ref(false);

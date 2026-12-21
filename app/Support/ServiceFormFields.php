@@ -132,6 +132,9 @@ class ServiceFormFields
      * @param bool $hasSecondHolder  O atendimento tem 2º titular
      * @param bool $isCouple         A relação do 2º titular é casal (para "tempo juntos")
      */
+    /** Campos que, mesmo marcados como obrigatórios na configuração, não são exigidos na edição. */
+    public const OPTIONAL_ON_EDIT = ['rg', 'rgConjuge', 'viagensPorAno'];
+
     public static function rules(array $config, bool $hasSecondHolder, bool $isCouple): array
     {
         $rules = [];
